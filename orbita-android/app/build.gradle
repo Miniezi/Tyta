@@ -6,8 +6,8 @@ android {
   applicationId 'site.orbita.client'
   minSdk 26
   targetSdk 36
-  versionCode 2
-  versionName '1.1-call-panel-test'
+  versionCode 3
+  versionName '1.2-server-discovery-test'
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
