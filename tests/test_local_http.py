@@ -1,0 +1,60 @@
+"""Run after building the release binary, with the local development server stopped."""
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+ROOT=Path(__file__).resolve().parents[1]
+BIN=ROOT/'target'/'release'/('orbita-core.exe' if os.name=='nt' else 'orbita-core')
+ORIGIN='http://127.0.0.1:8793'
+
+@unittest.skipUnless(BIN.is_file(),'Rust release binary required')
+class LocalHTTP(unittest.TestCase):
+    def test_permissions_and_persistence(self):
+        with tempfile.TemporaryDirectory() as work:
+            # Refuse to attach to an existing service, even on this machine.
+            with socket.socket() as probe:
+                probe.bind(('127.0.0.1',0))
+                port=probe.getsockname()[1]
+            origin=f'http://127.0.0.1:{port}'
+            stop=Path(work)/'stop'
+            env={**os.environ,'ORBITA_DB':str(Path(work)/'temp.sqlite'),'ORBITA_FILES':str(Path(work)/'files'),
+                 'ORBITA_ALLOW_TEST_WRITES':'YES','ORBITA_LOCAL_PORT':str(port),'ORBITA_TEST_ORIGIN':ORIGIN,'ORBITA_STOP_FILE':str(stop)}
+            proc=subprocess.Popen([str(BIN)],env=env,cwd=work)
+            try:
+                for _ in range(100):
+                    if proc.poll() is not None:self.fail('Temporary server exited')
+                    try:
+                        with urllib.request.urlopen(origin+'/ready',timeout=.5) as r:
+                            if json.load(r)['ready']:break
+                    except OSError:time.sleep(.05)
+                else:self.fail('Temporary server not ready')
+                def client():return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                def api(c,path,data=None):
+                    request=urllib.request.Request(origin+'/api/'+path,data=None if data is None else json.dumps(data).encode(),
+                        headers={'Origin':ORIGIN,'Content-Type':'application/json'})
+                    with c.open(request,timeout=6) as r:return json.load(r)
+                admin,ordinary=client(),client()
+                for c,login in [(admin,'testadmin'),(ordinary,'regular')]:
+                    api(c,'auth/register',{'login':login,'password':'temporary-test-pass','name':login})
+                for c in [admin,ordinary]:
+                    with self.assertRaises(urllib.error.HTTPError) as error:api(c,'admin/visibility',{'key':'enabled','value':True,'admin':True})
+                    self.assertEqual(error.exception.code,403)
+                subprocess.run([str(BIN),'bootstrap-owner','testadmin'],env=env,cwd=work,check=True)
+                self.assertIsNone(api(admin,'state')['me'])
+                api(admin,'auth/login',{'login':'testadmin','password':'temporary-test-pass'})
+                self.assertTrue(api(admin,'state')['me']['owner'])
+                api(admin,'admin/visibility',{'key':'enabled','value':True})
+                self.assertTrue(api(admin,'admin/settings',{})['enabled'])
+                self.assertFalse(api(ordinary,'state')['me']['owner'])
+            finally:
+                stop.touch()
+                try:proc.wait(timeout=30)
+                except subprocess.TimeoutExpired:proc.terminate();proc.wait(timeout=5)

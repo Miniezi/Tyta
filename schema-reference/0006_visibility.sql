@@ -1,0 +1,25 @@
+CREATE TABLE IF NOT EXISTS visibility (
+ user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ allowed INTEGER NOT NULL DEFAULT 0,
+ settings TEXT NOT NULL DEFAULT '{}'
+);
+CREATE VIEW IF NOT EXISTS presence_policy AS
+ SELECT u.id, CASE WHEN u.admin=1 AND u.banned=0 AND
+ v.allowed=1 AND json_extract(v.settings,'$.enabled')=1
+ THEN v.settings ELSE '{}' END AS policy FROM users u LEFT JOIN visibility v ON v.user=u.id;
+CREATE TABLE IF NOT EXISTS room_activity(
+ room TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+ user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ visited INTEGER NOT NULL DEFAULT 0, entered INTEGER NOT NULL DEFAULT 0,
+ typing INTEGER NOT NULL DEFAULT 0, lastRead INTEGER NOT NULL DEFAULT 0,
+ published INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(room,user)
+);
+CREATE TABLE IF NOT EXISTS voice_health(
+ user TEXT PRIMARY KEY REFERENCES calls(user) ON DELETE CASCADE,
+ session TEXT NOT NULL, metrics TEXT NOT NULL, updated INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS visibility_demoted AFTER UPDATE OF admin,banned ON users
+ WHEN NEW.admin=0 OR NEW.banned<>0 BEGIN DELETE FROM visibility WHERE user=NEW.id; END;
+CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT,'append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT,'append-only'); END;
