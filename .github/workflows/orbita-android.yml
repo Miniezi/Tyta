@@ -8,6 +8,7 @@ permissions:
   contents: write
 jobs:
   android:
+    if: github.ref == 'refs/heads/orbita-android-client'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -25,13 +26,28 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Check permanent signing configuration
+        env:
+          ORBITA_KEYSTORE_B64: ${{ secrets.ORBITA_KEYSTORE_B64 }}
+          ORBITA_KEYSTORE_PASSWORD: ${{ secrets.ORBITA_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$ORBITA_KEYSTORE_B64" && test -n "$ORBITA_KEYSTORE_PASSWORD" || { echo "Configure permanent signing secrets before publishing."; exit 1; }
       - name: Build and lint
         working-directory: orbita-android
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        env:
+          ORBITA_VERSION_CODE: ${{ github.run_number }}
+        run: gradle --no-daemon :app:assembleRelease :app:lintRelease
       - name: Prepare signed APK and domain association
+        env:
+          ORBITA_KEYSTORE_B64: ${{ secrets.ORBITA_KEYSTORE_B64 }}
+          ORBITA_KEYSTORE_PASSWORD: ${{ secrets.ORBITA_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p deliverables
-          cp orbita-android/app/build/outputs/apk/debug/app-debug.apk deliverables/Orbita-Android-test.apk
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/orbita-signing.XXXXXXXX")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$ORBITA_KEYSTORE_B64" | base64 --decode > "$keyfile"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias orbita --ks-pass env:ORBITA_KEYSTORE_PASSWORD --key-pass env:ORBITA_KEYSTORE_PASSWORD --out deliverables/Orbita-Android-test.apk orbita-android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs deliverables/Orbita-Android-test.apk > deliverables/signature.txt
           python3 - <<'PY'
           import pathlib,json,re
@@ -56,4 +72,4 @@ jobs:
           deliverables/Orbita-Android-test.apk deliverables/Orbita-Android-source.zip deliverables/assetlinks.json
           --target "$GITHUB_SHA" --prerelease
           --title "Орбита Android — тест ${{ github.run_number }}"
-          --notes "Тестовый Android-клиент (Android 8+), подписанный debug-ключом этой сборки. Нужен совместимый браузер. Разрешите уведомления Android и включите push в Орбите. Ключ меняется при новой сборке: может потребоваться переустановка. Голос в фоне требует проверки на устройстве."
+          --notes "Тестовый Android-клиент (Android 8+), подписанный постоянным ключом. После перехода с прежней debug-подписи может потребоваться однократная переустановка. Последующие сборки с той же подписью и возрастающим versionCode поддерживают обновление поверх установленного APK. Голос в фоне требует проверки на устройстве."

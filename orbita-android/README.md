@@ -11,13 +11,10 @@ Android 8+ (API 26), официальный Android Browser Helper 2.7.3, Java 1
 
 ## Сборка
 
-`gradle :app:assembleDebug :app:lintDebug` с Gradle 8.13 и JDK 17.
+`gradle :app:assembleRelease :app:lintRelease` с Gradle 8.13 и JDK 17.
 SDK platforms;android-36 и build-tools;35.0.0.
 GitHub Actions собирает APK и публикует его как артефакт `orbita-android`.
-Debug-подпись подходит для тестирования, не для публикации в Google Play.
-Для каждого запуска создаётся временный debug-ключ; новая сборка требует
-новой привязки домена и может потребовать переустановки тестового приложения.
-Ключ подписи не включается в артефакт и исходники.
+CI выпускает release APK с постоянной подписью. Необходимы GitHub Actions secrets ORBITA_KEYSTORE_B64 (PKCS12 в base64) и ORBITA_KEYSTORE_PASSWORD. Alias: orbita; пароль ключа равен паролю хранилища. Без секретов публикация прекращается. Ключ никогда не включается в артефакт или исходники. VersionCode CI = 1000 + github.run_number; не сбрасывайте счетчик и не меняйте ключ. Храните зашифрованную резервную копию ключа отдельно.
 
 Существующие файлы репозитория не изменяются. Minecraft не используется.
 
@@ -30,4 +27,4 @@ Device acceptance: join, expand notification, test all four actions with a secon
 
 ## 1.3: Orbita Core 0.8
 
-Основной адрес: https://orbita-chat.duckdns.org/. Старый кеш адреса chatgpt.site сбрасывается. Для TWA и канала звонков разместите assetlinks.json именно от устанавливаемого APK по HTTPS на новом домене в /.well-known/assetlinks.json. Google OAuth выполняется в браузерном контексте; вход, возврат, сессия и панель звонков требуют проверки на устройстве. Web Push пока не гарантирован сервером. Debug-ключ каждой сборки меняется; обновление поверх старого APK не гарантируется.
+Основной адрес: https://orbita-chat.duckdns.org/. Старый кеш адреса chatgpt.site сбрасывается. Для TWA и канала звонков разместите assetlinks.json именно от устанавливаемого APK по HTTPS на новом домене в /.well-known/assetlinks.json. Google OAuth выполняется в браузерном контексте; вход, возврат, сессия и панель звонков требуют проверки на устройстве. Web Push пока не гарантирован сервером. При переходе со старого debug APK потребуется однократная переустановка, если его подпись отличается. Затем обновления с постоянной подписью устанавливаются поверх приложения.
