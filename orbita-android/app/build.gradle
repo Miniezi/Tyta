@@ -6,8 +6,8 @@ android {
   applicationId 'site.orbita.client'
   minSdk 26
   targetSdk 36
-  versionCode 3
-  versionName '1.2-server-discovery-test'
+  versionCode 4
+  versionName '1.3-orbita-core-0.8-test'
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

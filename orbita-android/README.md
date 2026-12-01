@@ -27,3 +27,7 @@ Four expanded notification controls: microphone, playback, both, leave. States u
 This is an ongoing notification, NOT an Android Telecom call. Android 14+ may allow dismissing it. Browser suspension or Android killing the host process can interrupt controls; there is no native foreground media service. Reopen the client to reconnect. It does not guarantee background microphone operation.
 
 Device acceptance: join, expand notification, test all four actions with a second participant; verify mute/playback states match the page, notification disappears on leaving, old notification cannot control a different session. Repeat locked/unlocked, Bluetooth, notification permission denied, browser back navigation.
+
+## 1.3: Orbita Core 0.8
+
+Основной адрес: https://orbita-chat.duckdns.org/. Старый кеш адреса chatgpt.site сбрасывается. Для TWA и канала звонков разместите assetlinks.json именно от устанавливаемого APK по HTTPS на новом домене в /.well-known/assetlinks.json. Google OAuth выполняется в браузерном контексте; вход, возврат, сессия и панель звонков требуют проверки на устройстве. Web Push пока не гарантирован сервером. Debug-ключ каждой сборки меняется; обновление поверх старого APK не гарантируется.

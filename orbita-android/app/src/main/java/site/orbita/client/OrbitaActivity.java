@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 
 /** One validated browser session; no WebView, cookies or microphone access in the host. */
 public final class OrbitaActivity extends Activity {
- static final Uri ORIGIN=Uri.parse("https://orbita-chat.misamisani112.chatgpt.site");
+ static final Uri ORIGIN=Uri.parse("https://orbita-chat.duckdns.org");
  private Uri activeOrigin=ORIGIN;
  private CustomTabsSession session;
  private boolean bound,validated,navigated,launched,away;
@@ -74,16 +74,18 @@ public final class OrbitaActivity extends Activity {
  private void discover(){
   var settings=getSharedPreferences("orbita_server",MODE_PRIVATE);
   Uri cache=validOrigin(settings.getString("origin",""));
+  if(Uri.parse("https://orbita-chat.misamisani112.chatgpt.site").equals(cache)){settings.edit().remove("origin").remove("declined").apply();cache=null;}
+  final Uri cachedOrigin=cache;
   new Thread(()->{
    JSONObject remote=fetchOrigin(ORIGIN);
-   Uri advertised=remote==null?cache:validOrigin(remote.optString("origin",""));
+   Uri advertised=remote==null?cachedOrigin:validOrigin(remote.optString("origin",""));
    Uri choice=advertised!=null&&!ORIGIN.equals(advertised)&&fetchOrigin(advertised)!=null?advertised:ORIGIN;
    main.post(()->{
     if(isFinishing()||isDestroyed())return;
-    if(!ORIGIN.equals(choice)&&!choice.equals(cache)&&!choice.toString().equals(settings.getString("declined",""))){
-     new AlertDialog.Builder(this).setTitle("Новый адрес Орбиты").setMessage("Старый сервер предлагает открыть "+choice+". На новом адресе может понадобиться повторный вход.")
+    if(!ORIGIN.equals(choice)&&!choice.equals(cachedOrigin)&&!choice.toString().equals(settings.getString("declined",""))){
+     new AlertDialog.Builder(this).setTitle("Новый адрес Орбиты").setMessage("Основной сервер предлагает открыть "+choice+". На новом адресе может понадобиться повторный вход.")
      .setPositiveButton("Открыть новый",(d,w)->{settings.edit().putString("origin",choice.toString()).remove("declined").apply();activeOrigin=choice;launch();})
-     .setNegativeButton("Остаться на старом",(d,w)->{settings.edit().putString("declined",choice.toString()).apply();launch();})
+     .setNegativeButton("Остаться на основном",(d,w)->{settings.edit().putString("declined",choice.toString()).apply();launch();})
      .setOnCancelListener(d->launch()).show();
     }else{
      if(remote!=null&&remote.isNull("origin"))settings.edit().remove("origin").remove("declined").apply();
