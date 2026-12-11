@@ -5,7 +5,7 @@
 ## Структура
 - orbita-android/ — Java TWA, Custom Tabs, нативная панель звонков.
 - .github/workflows/orbita-android.yml — APK CI с постоянной подписью.
-- orbita-core/ — каталог для импорта актуальных исходников Rust + React, включая web/, schema-reference/, deploy/, tests/. Пока исходники сервера не загружены: использовать подготовленный пакет импорта.
+- orbita-core/ — каталог для импорта актуальных исходников Rust + React, включая web/, schema-reference/, deploy/, tests/. Ветка содержит исходники 0.8.1; исходники установленной 0.8 доступны в предыдущем коммите импорта.
 - docs/orbita-handoff.md — этот краткий контекст.
 
 ## Состояние
