@@ -70,6 +70,7 @@ pub(super) fn change(db:&Connection,id:&str,route:&str,b:&Value,t:i64)->R<Value>
   else{let r=room(db,id,target)?;member(db,id,r["space"].as_str().ok_or(DENY)?,true)?;exec(db,"UPDATE rooms SET name=? WHERE id=?",params![name,target])?;}
   visibility::audit(db,id,route,target,name,t)?;return Ok(json!({"ok":true}))
  }
+ if route=="admin/user/delete"{return delete_account(db,id,b,t)}
  if !matches!(route,"admin/user"|"admin/password"|"admin/revoke"){return Err(GONE)}
  let target=text(&b["user"],1,80)?;
  let row=one(db,"SELECT admin FROM users WHERE id=?",[target])?.ok_or(GONE)?;
@@ -144,4 +145,80 @@ fn manage_channel(db:&Connection,id:&str,route:&str,b:&Value,t:i64)->R<Value>{
   clear(db,key,route=="admin/room/delete")?;
  }
  visibility::audit(db,id,route,key,"",t)?;Ok(json!({"ok":true}))
+}
+
+// Called inside perform's IMMEDIATE transaction: failure rolls back every mutation.
+fn delete_account(db:&Connection,actor:&str,b:&Value,t:i64)->R<Value>{
+ visibility::administrator(db,actor)?;
+ let target=text(&b["user"],1,80)?;
+ if target==actor||visibility::owner(db,target)?{return Err(DENY)}
+ let row=one(db,"SELECT login,admin FROM users WHERE id=?",[target])?.ok_or(GONE)?;
+ if row["admin"]==1&&!visibility::owner(db,actor)?{return Err(DENY)}
+ if b["confirm"]!=true||b["login"]!=row["login"]{return Err(BAD)}
+ if exists(db,"SELECT 1 FROM spaces WHERE owner=?",[target])?{return Err((S::CONFLICT,"Сначала передайте владение сообществами или удалите их"))}
+ // Do not silently erase other participants' messages or add new members to private rooms.
+ let owned=sql(rows(db,"SELECT id,space FROM rooms WHERE owner=?",[target]))?;
+ let mut empty=Vec::new();
+ for r in owned {
+  let rid=r["id"].as_str().ok_or(DB)?;
+  let next:Option<String>=if let Some(space)=r["space"].as_str(){
+   sql(db.query_row("SELECT owner FROM spaces WHERE id=?",[space],|r|r.get(0)).optional())?
+  }else{
+   sql(db.query_row("SELECT m.user FROM room_members m JOIN users u ON u.id=m.user WHERE m.room=?1 AND m.user<>?2 AND u.banned=0 ORDER BY u.created,u.id LIMIT 1",params![rid,target],|r|r.get(0)).optional())?
+  };
+  if let Some(next)=next {exec(db,"UPDATE rooms SET owner=? WHERE id=?",params![next,rid])?;}
+  else {
+   if exists(db,"SELECT 1 FROM room_members WHERE room=?1 AND user<>?2 UNION ALL SELECT 1 FROM messages WHERE room=?1 AND user<>?2 UNION ALL SELECT 1 FROM files WHERE room=?1 AND user<>?2",params![rid,target])?{return Err((S::CONFLICT,"Сначала передайте владение оставшейся группой"))}
+   empty.push(rid.to_owned());
+  }
+ }
+ // A remaining participant may read their DM history, but cannot call or send to a deleted account.
+ exec(db,"DELETE FROM calls WHERE room IN(SELECT r.id FROM rooms r JOIN room_members m ON m.room=r.id WHERE r.kind='dm' AND m.user=?)",[target])?;
+ exec(db,"DELETE FROM signals WHERE room IN(SELECT r.id FROM rooms r JOIN room_members m ON m.room=r.id WHERE r.kind='dm' AND m.user=?)",[target])?;
+ exec(db,"UPDATE rooms SET directKey=NULL WHERE kind='dm' AND id IN(SELECT room FROM room_members WHERE user=?)",[target])?;
+ for q in [
+  "DELETE FROM calls WHERE user=?1","DELETE FROM signals WHERE sender=?1 OR target=?1",
+  "DELETE FROM push_devices WHERE user=?1","DELETE FROM sessions WHERE user=?1",
+  "DELETE FROM oauth WHERE user=?1","DELETE FROM external_accounts WHERE user=?1",
+  "DELETE FROM alerts WHERE user=?1 OR actor=?1","DELETE FROM reactions WHERE user=?1",
+  "UPDATE messages SET reply=NULL WHERE reply IN(SELECT id FROM messages WHERE user=?1)",
+  "DELETE FROM messages WHERE user=?1",
+  "UPDATE messages SET file=NULL WHERE file IN(SELECT id FROM files WHERE user=?1)",
+  "UPDATE users SET avatar=NULL WHERE avatar IN(SELECT id FROM files WHERE user=?1)",
+  "DELETE FROM files WHERE user=?1","DELETE FROM friends WHERE sender=?1 OR target=?1",
+  "DELETE FROM blocks WHERE user=?1 OR target=?1","DELETE FROM preferences WHERE user=?1",
+  "DELETE FROM room_activity WHERE user=?1","DELETE FROM visibility WHERE user=?1",
+  "DELETE FROM room_members WHERE user=?1","DELETE FROM members WHERE user=?1"
+ ]{exec(db,q,[target])?;}
+ for rid in empty {clear(db,&rid,true)?;}
+ if exec(db,"DELETE FROM users WHERE id=?",[target])?!=1{return Err(GONE)}
+ visibility::audit(db,actor,"delete_account",target,"",t)?;
+ Ok(json!({"ok":true}))
+}
+
+#[cfg(test)]
+mod account_deletion_tests{
+ use super::*;
+ #[test]
+ fn permissions_cleanup_and_preservation(){
+  let dir=tempfile::tempdir().unwrap();let path=dir.path().join("test.sqlite");crate::storage::migrate(&path).unwrap();
+  let mut db=Connection::open(path).unwrap();
+  db.execute_batch("PRAGMA foreign_keys=ON; INSERT INTO users(id,login,name,admin,created,seen) VALUES('o','owner','Owner',1,1,1),('a','admin','Admin',1,1,1),('u','member','Member',0,1,1),('v','visitor','Visitor',0,1,1); UPDATE service_config SET owner='o'; INSERT INTO rooms(id,name,kind,owner,created,directKey) VALUES('r','DM','dm','u',1,'u:v'); INSERT INTO room_members VALUES('r','u'),('r','v'); INSERT INTO messages(id,room,user,body,created) VALUES('m','r','u','private',1),('n','r','v','keep',2); INSERT INTO sessions VALUES('session','u',9999999999999); INSERT INTO external_accounts(provider,subject,user) VALUES('google','sub','u');").unwrap();
+  let b=json!({"user":"u","login":"member","confirm":true});
+  assert_eq!(delete_account(&db,"v",&b,1).unwrap_err().0,S::FORBIDDEN);
+  assert_eq!(delete_account(&db,"a",&json!({"user":"o","login":"owner","confirm":true}),1).unwrap_err().0,S::FORBIDDEN);
+  assert_eq!(delete_account(&db,"a",&json!({"user":"a","login":"admin","confirm":true}),1).unwrap_err().0,S::FORBIDDEN);
+  assert_eq!(delete_account(&db,"o",&json!({"user":"a","login":"admin","confirm":false}),1).unwrap_err().0,S::BAD_REQUEST);
+  {let tx=db.transaction().unwrap();delete_account(&tx,"a",&b,1).unwrap();tx.commit().unwrap();}
+  assert!(!exists(&db,"SELECT 1 FROM users WHERE id='u'",[]).unwrap());
+  assert!(!exists(&db,"SELECT 1 FROM sessions WHERE user='u'",[]).unwrap());
+  assert!(!exists(&db,"SELECT 1 FROM external_accounts WHERE user='u'",[]).unwrap());
+  assert!(!exists(&db,"SELECT 1 FROM messages WHERE id='m'",[]).unwrap());
+  assert!(exists(&db,"SELECT 1 FROM messages WHERE id='n'",[]).unwrap());
+  assert!(exists(&db,"SELECT 1 FROM rooms WHERE id='r' AND owner='v' AND directKey IS NULL",[]).unwrap());
+  assert!(exists(&db,"SELECT 1 FROM audit WHERE action='delete_account' AND target='u'",[]).unwrap());
+  assert!(!exists(&db,"PRAGMA foreign_key_check",[]).unwrap());
+  {let tx=db.transaction().unwrap();delete_account(&tx,"o",&json!({"user":"a","login":"admin","confirm":true}),2).unwrap();tx.commit().unwrap();}
+  assert!(!exists(&db,"SELECT 1 FROM users WHERE id='a'",[]).unwrap());
+ }
 }

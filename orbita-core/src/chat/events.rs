@@ -47,6 +47,13 @@ pub(super) fn describe(db:&Connection,id:&str,route:&str,b:&Value)->R<Option<Eve
   let recipients=audience(db,rid)?.into_iter().filter(|peer|peer!=id).collect();
   return Ok(Some(Event{users:Arc::new(recipients),room:Some(rid.into()),kind:"activity"}))
  }
+ if route=="admin/user/delete"{
+  let target=text(&b["user"],1,80)?;
+  let online:Vec<_>=ONLINE.lock().unwrap_or_else(|e|e.into_inner()).keys().cloned().collect();
+  let peers=sql(rows(db,"SELECT value AS peer FROM json_each(?1) WHERE value=?2 OR EXISTS(SELECT 1 FROM friends WHERE (sender=?2 AND target=value) OR (target=?2 AND sender=value)) OR EXISTS(SELECT 1 FROM room_members a JOIN room_members b ON a.room=b.room WHERE a.user=?2 AND b.user=value) OR EXISTS(SELECT 1 FROM members a JOIN members b ON a.space=b.space WHERE a.user=?2 AND b.user=value)",params![json!(online).to_string(),target]))?;
+  users.extend(peers.into_iter().filter_map(|v|v["peer"].as_str().map(str::to_owned)));users.sort();users.dedup();
+  return Ok(Some(Event{users:Arc::new(users),room:None,kind:"state"}))
+ }
  let kind=if route.starts_with("messages/") || matches!(route,"voice/join"|"voice/leave"|"voice/mute"|"voice/signal"|"admin/disconnect"){
   scope=if let Some(mid)=b["id"].as_str().filter(|_|route.starts_with("messages/")&&route!="messages/send"){
    sql(db.query_row("SELECT room FROM messages WHERE id=?",[mid],|r|r.get(0)).optional())?

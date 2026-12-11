@@ -2,13 +2,15 @@ import {useEffect,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {api} from '@/lib/api';
 export function GoogleStart(){
- const [busy,setBusy]=useState(false);
- useEffect(()=>{const reset=()=>setBusy(false);window.addEventListener('pageshow',reset);return()=>window.removeEventListener('pageshow',reset)},[]);
- return <Button className="full" size="lg" variant="outline" disabled={busy} onClick={()=>{setBusy(true);location.assign('/api/auth/google')}}>{busy?'Переходим в Google…':'Войти через Google'}</Button>
+ const [busy,setBusy]=useState(false),[pending,setPending]=useState(()=>sessionStorage.getItem('orbita-google-pending')==='1'),[error,setError]=useState('');
+ useEffect(()=>{const reset=()=>{setBusy(false);setPending(sessionStorage.getItem('orbita-google-pending')==='1')};window.addEventListener('pageshow',reset);return()=>window.removeEventListener('pageshow',reset)},[]);
+ async function cancel(){setBusy(true);setError('');try{await api('auth/google/cancel',{});sessionStorage.removeItem('orbita-google-pending');setPending(false)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+ return <div className="google-start"><Button type="button" className="full" size="lg" variant="outline" disabled={busy} onClick={()=>{sessionStorage.setItem('orbita-google-pending','1');setPending(true);setBusy(true);location.assign('/api/auth/google')}}>{busy?'Подождите…':'Войти через Google'}</Button>{pending&&<Button type="button" className="full" variant="ghost" disabled={busy} onClick={()=>void cancel()}>Отменить вход через Google</Button>}{error&&<p role="alert" className="google-error">{error}</p>}</div>
 }
 export function ChooseLogin({done}:{done:()=>Promise<void>}){
  const [login,setLogin]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- return <main className="auth-page"><form className="auth-form" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await api('auth/google/login',{login});await done()}catch(e:any){setError(e.message)}finally{setBusy(false)}}}><h1>Выберите логин в Орбите</h1><label>Логин<input required autoFocus autoComplete="username" value={login} pattern="[a-z0-9_]{3,24}" onChange={e=>setLogin(e.target.value)}/></label><small>3–24 латинские буквы, цифры или подчёркивания</small>{error&&<p role="alert">{error}</p>}<Button disabled={busy}>Сохранить</Button></form></main>
+ async function cancel(){setBusy(true);setError('');try{await api('auth/logout',{});sessionStorage.removeItem('orbita-google-pending');await done()}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+ return <main className="auth-page google-login-page"><div className="auth-form-wrap"><form className="auth-form google-login-form" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api('auth/google/login',{login});sessionStorage.removeItem('orbita-google-pending');await done()}catch(e:any){setError(e.message)}finally{setBusy(false)}}}><h2>Выберите логин в Орбите</h2><p className="muted">Google подтвердил ваш аккаунт. Осталось выбрать имя для входа.</p><label className="field">Логин<input required autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} value={login} maxLength={24} pattern="[a-z0-9_]{3,24}" disabled={busy} onChange={e=>setLogin(e.target.value.toLowerCase())}/></label><small className="muted">3–24 латинские буквы, цифры или подчёркивания</small>{error&&<p role="alert" className="google-error">{error}</p>}<Button type="submit" size="lg" className="full" disabled={busy}>Сохранить</Button><Button type="button" variant="outline" className="full" disabled={busy} onClick={()=>void cancel()}>Отмена · вернуться ко входу</Button></form></div></main>
 }
 export function GoogleAccount({me,enabled,done}:{me:any,enabled:boolean,done:()=>Promise<void>}){
  const [password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);

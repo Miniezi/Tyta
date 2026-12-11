@@ -117,7 +117,7 @@ fn finish(db:&mut Connection,c:&Value,p:&Pending,h:&HeaderMap)->R<Response>{
 fn callback_db(db:&mut Connection,h:&HeaderMap,q:&HashMap<String,String>,cfg:Config,provider:&impl Provider)->R<Response>{
  let code=q.get("code").map(String::as_str);
  let p=consume(db,q.get("state").ok_or(INVALID)?,&browser(h)?,code)?;
- if q.contains_key("error"){return Err((S::BAD_REQUEST,"Вход через Google отменён"))}
+ if q.contains_key("error"){return Ok(return_error((S::BAD_REQUEST,"Вход через Google отменён")))}
  if let Some(s)=p.session.as_ref(){if !auth::equal(s,&hash(&token(h))){return Err(DENIED)}actor(db,s)?;}
  let form=url::form_urlencoded::Serializer::new(String::new()).extend_pairs([("code",code.ok_or(INVALID)?),("client_id",cfg.client.as_str()),("client_secret",&cfg.secret),("redirect_uri",&cfg.redirect),("grant_type","authorization_code"),("code_verifier",&p.verifier)]).finish();
  let token=provider.exchange(&form)?;let claims=provider::verified(provider,&token,&cfg.client,&p.nonce)?;
@@ -163,8 +163,12 @@ pub async fn callback(State(p):State<PathBuf>,h:HeaderMap,Query(q):Query<HashMap
   Ok(mut r)=>{add_cookie(&mut r,&challenge_cookie("",0));r},Err(e)=>return_error(e)
  }
 }
+fn cancel(db:&Connection,h:&HeaderMap)->R<Response>{
+ if let Ok(binding)=browser(h){sql(db.execute("DELETE FROM google_requests WHERE browser=?",[binding]))?;}
+ let mut r=reply(S::OK,json!({"ok":true}));add_cookie(&mut r,&challenge_cookie("",0));Ok(r)
+}
 pub async fn action(State(p):State<PathBuf>,Path(a):Path<String>,h:HeaderMap,Json(b):Json<Value>)->Response{
- work(move||{origin(&h)?;if a=="link"{begin(p,h,Some(b))}else{account(&mut database(&p)?,&h,&a,&b)}}).await.unwrap_or_else(|e|reply(e.0,json!({"error":e.1})))
+ work(move||{origin(&h)?;if a=="link"{begin(p,h,Some(b))}else if a=="cancel"{cancel(&database(&p)?,&h)}else{account(&mut database(&p)?,&h,&a,&b)}}).await.unwrap_or_else(|e|reply(e.0,json!({"error":e.1})))
 }
 
 #[cfg(test)]
@@ -200,6 +204,14 @@ mod tests{
   db.execute("DELETE FROM google_requests",[]).unwrap();seed(&db,now()+LIFE);
   assert!(consume(&mut db,&"z".repeat(64),"browser",Some("code")).is_err());assert!(consume(&mut db,&s,"other",Some("code")).is_err());
   assert!(consume(&mut db,&s,"browser",Some("code")).is_ok());assert!(consume(&mut db,&s,"browser",Some("code")).is_err());seed(&db,now()+LIFE);assert!(consume(&mut db,&s,"browser",Some("code")).is_err());
+ }
+ #[test]fn cancel_is_browser_scoped(){
+  let(_dir,mut db)=tempdb();let s="a".repeat(64);let other="b".repeat(64);let binding=auth::random();let other_binding=auth::random();
+  for (state,key) in [(&s,&binding),(&other,&other_binding)]{db.execute("INSERT INTO google_requests VALUES(?,?,?,?,NULL,?)",params![hash(state),hash(key),"nonce","verifier",now()+LIFE]).unwrap();}
+  let mut h=HeaderMap::new();h.insert(header::COOKIE,format!("__Host-orbita_oidc={binding}").parse().unwrap());
+  let r=cancel(&db,&h).unwrap();assert_eq!(r.status(),S::OK);assert!(r.headers()[header::SET_COOKIE].to_str().unwrap().contains("Max-Age=0"));
+  assert!(consume(&mut db,&s,&hash(&binding),Some("cancelled-code")).is_err());
+  assert!(consume(&mut db,&other,&hash(&other_binding),Some("other-code")).is_ok());
  }
  #[test]fn callback_creates_session(){
   let(_dir,mut db)=tempdb();let s=auth::random();let binding=auth::random();

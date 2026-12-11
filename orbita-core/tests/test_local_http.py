@@ -54,6 +54,21 @@ class LocalHTTP(unittest.TestCase):
                 api(admin,'admin/visibility',{'key':'enabled','value':True})
                 self.assertTrue(api(admin,'admin/settings',{})['enabled'])
                 self.assertFalse(api(ordinary,'state')['me']['owner'])
+                target=api(ordinary,'state')['me']['id']
+                owner_id=api(admin,'state')['me']['id']
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    api(ordinary,'admin/user/delete',{'user':owner_id,'login':'testadmin','confirm':True})
+                self.assertEqual(error.exception.code,403)
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    api(admin,'admin/user/delete',{'user':target,'login':'regular','confirm':False})
+                self.assertEqual(error.exception.code,400)
+                self.assertTrue(api(ordinary,'auth/google/cancel',{})['ok'])
+                self.assertTrue(api(admin,'admin/user/delete',{'user':target,'login':'regular','confirm':True})['ok'])
+                self.assertIsNone(api(ordinary,'state')['me'])
+                self.assertTrue(api(admin,'state')['me']['owner'])
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    api(ordinary,'auth/login',{'login':'regular','password':'temporary-test-pass'})
+                self.assertEqual(error.exception.code,401)
             finally:
                 stop.touch()
                 try:proc.wait(timeout=30)
