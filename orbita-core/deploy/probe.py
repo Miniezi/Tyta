@@ -3,7 +3,7 @@ from pathlib import Path
 binary,db,web=map(Path,sys.argv[1:])
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-base=f'http://127.0.0.1:{port}';stop=db.parent/'stop-probe'
+base=f'http://127.0.0.1:{port}';stop=db.parent/f'stop-probe-{os.getpid()}'
 os.environ.pop("ORBITA_VAPID_PRIVATE",None)
 proc=subprocess.Popen([str(binary)],env={**os.environ,'ORBITA_DB':str(db),'ORBITA_ALLOW_TEST_WRITES':'YES','ORBITA_TEST_ORIGIN':base,'ORBITA_LOCAL_PORT':str(port),'ORBITA_WEB_ROOT':str(web),'ORBITA_STOP_FILE':str(stop)})
 try:
