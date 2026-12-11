@@ -88,7 +88,7 @@ public final class OrbitaActivity extends Activity {
      .setOnCancelListener(d->launch()).show();
     }else{
      if(remote!=null&&remote.isNull("origin"))settings.edit().remove("origin").remove("declined").apply();
-     activeOrigin=choice.equals(cache)?choice:ORIGIN;launch();
+     activeOrigin=choice.equals(cachedOrigin)?choice:ORIGIN;launch();
     }
    });
   },"orbita-origin").start();
