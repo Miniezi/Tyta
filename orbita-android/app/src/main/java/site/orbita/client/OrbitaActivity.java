@@ -45,9 +45,8 @@ public final class OrbitaActivity extends Activity {
   @Override public void onServiceDisconnected(ComponentName name){session=null;CallPanel.disconnect();}
  };
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
-  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);}else discover();
+  discover();
  }
- @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==42)discover();}
  private static Uri validOrigin(String input){
   try{
    Uri u=Uri.parse(input);String host=u.getHost();

@@ -26,13 +26,15 @@ public final class CallPanel extends BroadcastReceiver {
   if(text.length()>4096)return;JSONObject j=new JSONObject(text);if(!"call-state".equals(j.optString("type")))return;
   ready=true;String id=j.optString("session");if(id.length()>200)return;
   if(!j.optBoolean("active")||id.isEmpty()){if(context!=null)((NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(ID);callId="";pending="";handler.removeCallbacks(timeout);return;}
+  if(!id.equals(callId)){pending="";handler.removeCallbacks(timeout);}
   callId=id;muted=j.optBoolean("muted");deaf=j.optBoolean("deaf");
   if(pending.equals(j.optString("ack"))){pending="";handler.removeCallbacks(timeout);}
   show();
  }catch(Exception ignored){}}
- private static PendingIntent action(String name,int code){Intent i=new Intent(context,CallPanel.class).setAction(name).putExtra("session",callId);return PendingIntent.getBroadcast(context,code,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
+ private static PendingIntent action(String name,int code){Intent i=new Intent(context,CallPanel.class).setAction(name).setData(new android.net.Uri.Builder().scheme("orbita-call").authority("controls").appendPath(callId).build()).putExtra("session",callId);return PendingIntent.getBroadcast(context,code,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
  private static void show(){if(context==null||callId.isEmpty())return;
   NotificationManager nm=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
+  if(!nm.areNotificationsEnabled())return;
   nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Управление голосовым звонком",NotificationManager.IMPORTANCE_LOW));
   RemoteViews view=new RemoteViews(context.getPackageName(),R.layout.call_notification);
   view.setTextViewText(R.id.call_status,pending.isEmpty()?(muted?"Микрофон выкл.":"Микрофон вкл.")+" · "+(deaf?"Звук выкл.":"Звук вкл."):"Применяем…");

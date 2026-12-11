@@ -26,17 +26,17 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build and lint
+        working-directory: orbita-android
+        env:
+          ORBITA_VERSION_CODE: ${{ github.run_number }}
+        run: gradle --no-daemon :app:assembleRelease :app:lintRelease
       - name: Check permanent signing configuration
         env:
           ORBITA_KEYSTORE_B64: ${{ secrets.ORBITA_KEYSTORE_B64 }}
           ORBITA_KEYSTORE_PASSWORD: ${{ secrets.ORBITA_KEYSTORE_PASSWORD }}
         run: |
           test -n "$ORBITA_KEYSTORE_B64" && test -n "$ORBITA_KEYSTORE_PASSWORD" || { echo "Configure permanent signing secrets before publishing."; exit 1; }
-      - name: Build and lint
-        working-directory: orbita-android
-        env:
-          ORBITA_VERSION_CODE: ${{ github.run_number }}
-        run: gradle --no-daemon :app:assembleRelease :app:lintRelease
       - name: Prepare signed APK and domain association
         env:
           ORBITA_KEYSTORE_B64: ${{ secrets.ORBITA_KEYSTORE_B64 }}
