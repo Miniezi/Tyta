@@ -4,15 +4,24 @@ set -Eeuo pipefail
 [[ $EUID == 0 ]] || { echo "Запустите установку от root после сборки без root"; exit 1; }
 src=$(cd "$(dirname "$0")/.." && pwd -P);root=/opt/orbita-core;db=$root/data/orbita.sqlite;guard=$root/data/.orbita08-hold;unit=orbita-core.service
 [[ "$src" != "$root" ]]
+command -v rsync >/dev/null
+test -x /usr/bin/curl
+if [[ -f "$src/SHA256SUMS" ]]; then
+ (cd "$src" && sha256sum -c SHA256SUMS)
+ [[ "$(uname -m)" == x86_64 ]]
+fi
+test -s "$src/web/dist/version.json"
 test -x "$src/target/release/orbita-core";test -s "$src/web/dist/index.html"
 test -s "$db";test -x "$root/orbita-core";test -d "$root/data/files"
 systemctl is-active --quiet "$unit"
 install -d -m 0700 /var/backups/orbita-core
 size=$(du -sk "$root/data" | awk '{print $1}')
+vault_free=$(df -Pk /var/backups/orbita-core | awk 'END{print $4}')
+[[ $vault_free -gt $((size*2+262144)) ]]
 free=$(df -Pk "$root" | awk 'END{print $4}')
 [[ "$free" -gt $((size*3+262144)) ]] || { echo "Недостаточно места для резервной копии"; exit 1; }
 exec 8>/run/lock/orbita-update.lock;flock -n 8
-curl -fsS --max-time 5 http://127.0.0.1:8793/health|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.8.0"'
+curl -fsS --max-time 5 http://127.0.0.1:8793/health|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"] in ("0.8.0","0.8.1")'
 test ! -e "$guard";umask 077
 backup=$(mktemp -d /var/backups/orbita-core/upgrade-XXXXXXXX);echo "Резервная копия: $backup"
 cp -a "$root/orbita-core" "$backup/binary";cp -a "$root/web/dist" "$backup/dist";cp "$src/deploy/rollback.sh" "$backup/rollback.sh"
@@ -49,7 +58,7 @@ systemctl start "$unit"
 for i in {1..30};do curl -fsS --max-time 2 http://127.0.0.1:8793/ready >/dev/null && break;sleep 1;done
 for base in http://127.0.0.1:8793 https://orbita-chat.duckdns.org;do
  curl_args=(--resolve orbita-chat.duckdns.org:443:127.0.0.1)
- curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.8.1"'
+ curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.8.2"'
  curl "${curl_args[@]}" -fsS --max-time 8 "$base/ready"|python3 -c 'import json,sys;assert json.load(sys.stdin)["ready"] is True'
 done
 rm "$guard";trap - ERR INT TERM
