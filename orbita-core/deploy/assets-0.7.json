@@ -1,0 +1,23 @@
+{
+  "initial": [
+    "index-Bo7KTJgj.js",
+    "index-Cn8G3T76.css"
+  ],
+  "totals": {
+    "initialJs": {
+      "bytes": 581149,
+      "gzip": 172380,
+      "brotli": 146339
+    },
+    "initialCss": {
+      "bytes": 373577,
+      "gzip": 58591,
+      "brotli": 45508
+    },
+    "allAssets": {
+      "bytes": 1173095,
+      "gzip": 357161,
+      "brotli": 311433
+    }
+  }
+}

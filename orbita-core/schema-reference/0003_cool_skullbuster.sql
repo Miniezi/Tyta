@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `alerts_user_message` ON `alerts` (`user`,`message`);
