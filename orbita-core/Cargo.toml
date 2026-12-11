@@ -1,9 +1,10 @@
 [package]
 name = "orbita-core"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 
 [dependencies]
+p256 = { version = "0.13", features = ["ecdsa"] }
 axum = { version="0.8", features=["ws"] }
 tower-http = { version = "0.6", features = ["fs"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net","signal","time","sync","fs"] }

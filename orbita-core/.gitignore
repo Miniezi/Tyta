@@ -18,3 +18,5 @@
 *.key
 client_secret*.json
 __pycache__/
+/web/.sites-runtime/
+/web/*.tsbuildinfo

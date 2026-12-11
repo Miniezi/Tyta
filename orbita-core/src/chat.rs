@@ -1,3 +1,4 @@
+pub mod push;
 mod visibility;
 pub mod events;
 pub mod files;
@@ -93,7 +94,10 @@ exec(db,"DELETE FROM files WHERE id=?1 AND room=?2 AND NOT EXISTS(SELECT 1 FROM 
 "voice/signal"=>{if u["voiceBlocked"]!=0{return Err(DENY)}let sid=text(&b["session"],1,80)?;let target=text(&b["target"],1,80)?;let ts=text(&b["targetSession"],1,80)?;let c=call(db,uid,sid,t)?;let other=call(db,target,ts,t)?;if c["room"]!=other["room"]||target==uid{return Err(OLD)}let rid=c["room"].as_str().ok_or(DB)?;let r=room(db,uid,rid)?;room(db,target,rid)?;dm_check(db,uid,&r)?;if !exists(db,"SELECT 1 FROM users WHERE id=? AND banned=0 AND voiceBlocked=0",[target])?{return Err(DENY)}let signal=b.get("signal").filter(|s|s.is_object()).ok_or(BAD)?.to_string();if signal.encode_utf16().count()>32000{return Err(BAD)}exec(db,"INSERT INTO signals(room,sender,target,targetSession,senderSession,body,created) VALUES(?,?,?,?,?,?,?)",params![rid,uid,target,ts,sid,signal,t])?;exec(db,"DELETE FROM signals WHERE created<?",[t-90000])?;},
 r if r.starts_with("admin/")=>return admin::change(db,uid,r,b,t),
 _=>return extras::dispatch_extra(db,u,route,b,t)}Ok(json!({"ok":true}))}
-fn perform(p:PathBuf,h:HeaderMap,route:String,b:Value)->R<Value>{write_allowed(&h)?;let mut db=writable(&p)?;let t=now();let u=user(&db,&h,t)?;let who=uid(&u)?;let signal=route=="voice/signal";rate(&db,&format!("rust-{}:{who}",if signal{"signal"}else{"write"}),if signal{1200}else{180},60000,t)?;let tx=sql(db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;let u=user(&tx,&h,t)?;let event=events::describe(&tx,uid(&u)?,&route,&b)?;let result=dispatch(&tx,&u,&route,&b,t)?;sql(tx.commit())?;events::publish(event);Ok(result)}
+fn perform(p:PathBuf,h:HeaderMap,route:String,b:Value)->R<Value>{write_allowed(&h)?;let mut db=writable(&p)?;let t=now();let u=user(&db,&h,t)?;let who=uid(&u)?;let signal=route=="voice/signal";rate(&db,&format!("rust-{}:{who}",if signal{"signal"}else{"write"}),if signal{1200}else{180},60000,t)?;let tx=sql(db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate))?;let u=user(&tx,&h,t)?;let event=events::describe(&tx,uid(&u)?,&route,&b)?;let result=if route.starts_with("push/"){push::manage(&tx,who,&h,&route,&b,t)?}else{dispatch(&tx,&u,&route,&b,t)?};
+if route=="voice/join"{push::joined(&tx,who,text(&b["room"],1,80)?,t)?;}
+sql(tx.commit())?;
+if matches!(route.as_str(),"friends/request"|"messages/send"|"voice/join"|"voice/leave"|"push/test"){push::wake();}events::publish(event);Ok(result)}
 pub async fn write(State(p):State<PathBuf>,Path((group,action)):Path<(String,String)>,h:HeaderMap,Json(b):Json<Value>)->Response{task(move||perform(p,h,format!("{group}/{action}"),b)).await}
 pub async fn profile(State(p):State<PathBuf>,h:HeaderMap,Json(b):Json<Value>)->Response{task(move||perform(p,h,"profile".into(),b)).await}
 pub async fn block(State(p):State<PathBuf>,h:HeaderMap,Json(b):Json<Value>)->Response{task(move||perform(p,h,"block".into(),b)).await}
