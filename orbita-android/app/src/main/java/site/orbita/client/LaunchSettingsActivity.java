@@ -41,6 +41,17 @@ public final class LaunchSettingsActivity extends Activity {
    if(id==embedded.getId()||id==browser.getId())
     getSharedPreferences("shell",MODE_PRIVATE).edit().putBoolean("embedded",id==embedded.getId()).apply();
   });
+  boolean registered=PushService.prefs(this).contains("secret");
+  Button push=new Button(this);push.setText(registered?"Отключить Android Push":"Подключить Android Push");
+  push.setOnClickListener(v->{
+   if(!registered&&!getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()){
+    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;
+   }
+   v.setEnabled(false);PushService.setup(this,!registered);
+  });body.addView(push);
+  label(body,"Для Android Push нужны вход во встроенном режиме и сервер с Firebase. При подключении включаются уведомления аккаунта. Чтобы избежать повторов, отключите Web Push на этом телефоне.",14);
+  Button updates=new Button(this);updates.setText("Проверить обновления");
+  updates.setOnClickListener(v->Updates.check(this,true));body.addView(updates);
   Button done=new Button(this);done.setText("Готово");done.setOnClickListener(v->finish());body.addView(done);
   Button notifications=new Button(this);notifications.setText("Уведомления Android");
   notifications.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

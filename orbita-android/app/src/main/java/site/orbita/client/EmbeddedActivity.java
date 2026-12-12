@@ -86,7 +86,7 @@ public final class EmbeddedActivity extends ComponentActivity {
   s.setAllowContentAccess(false);
   s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   s.setSafeBrowsingEnabled(true);
-  s.setUserAgentString(s.getUserAgentString()+" OrbitaEmbedded/2");
+  s.setUserAgentString(s.getUserAgentString()+" OrbitaEmbedded/2.1");
   CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
   try(InputStream asset=getAssets().open("shell.js");
       java.util.Scanner reader=new java.util.Scanner(asset,StandardCharsets.UTF_8.name())){
@@ -96,8 +96,17 @@ public final class EmbeddedActivity extends ComponentActivity {
    WebViewCompat.addWebMessageListener(web,"OrbitaShell",Collections.singleton(ORIGIN.toString()),
     (view,msg,source,mainFrame,reply)->{
      if(!mainFrame||!trusted(source)||!home()||msg.getType()!=androidx.webkit.WebMessageCompat.TYPE_STRING)return;
-     signedIn="signed-in".equals(msg.getData());
-     requestNotifications();
+     String data=msg.getData();
+     if("signed-in".equals(data)){
+      signedIn=true;requestNotifications();Updates.check(this,false);
+     }else if("signed-out".equals(data)){
+      signedIn=false;
+     }else if("logout".equals(data)){
+      PushService.clear(this);
+      if(VoiceService.active!=null)VoiceService.active.action("end");
+     }else if(signedIn&&resumed&&data!=null&&data.matches("voice:[a-zA-Z0-9_-]{1,80}")){
+      startActivity(new Intent(this,VoiceActivity.class).putExtra("room",data.substring(6)));
+     }
     });
   }
   web.setWebViewClient(new WebViewClient(){
@@ -166,9 +175,17 @@ public final class EmbeddedActivity extends ComponentActivity {
  }
  private void load(Intent intent){
   Uri u=intent.getData();
+  if(trusted(u)&&"/".equals(u.getPath())&&u.getQueryParameter("room")!=null){
+   String room=u.getQueryParameter("room");
+   if(home()&&"/".equals(Uri.parse(web.getUrl()).getPath())&&room.matches("[a-zA-Z0-9_-]{1,80}")){
+    web.evaluateJavascript("window.dispatchEvent(new CustomEvent('orbita-room',{detail:"+org.json.JSONObject.quote(room)+"}))",null);
+    return;
+   }
+   web.loadUrl(u.toString());return;
+  }
   web.loadUrl(callback(u)?u.toString():ORIGIN+"/");
  }
- @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(callback(i.getData()))load(i);}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(trusted(i.getData()))load(i);}
  private void answer(boolean granted){
   PermissionRequest request=pending;pending=null;
   if(request==null)return;

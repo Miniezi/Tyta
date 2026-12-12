@@ -7,8 +7,11 @@ android {
   minSdk 26
   targetSdk 36
   versionCode (1000 + (System.getenv('ORBITA_VERSION_CODE') ?: '0').toInteger())
-  versionName '2.0.1-preview'
+  versionName '2.1-preview'
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-dependencies { implementation 'androidx.webkit:webkit:1.12.1'; implementation 'androidx.activity:activity:1.10.1'; implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.3' }
+dependencies {
+ implementation 'io.github.webrtc-sdk:android:144.7559.15'
+ implementation 'com.google.firebase:firebase-messaging:24.1.2'
+ implementation 'androidx.webkit:webkit:1.12.1'; implementation 'androidx.activity:activity:1.10.1'; implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.3' }

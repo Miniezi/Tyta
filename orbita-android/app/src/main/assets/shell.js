@@ -6,6 +6,7 @@
  function update() {
   const active = !!document.querySelector('.app-shell');
   if (active !== signedIn) {
+   if(!active && document.querySelector('.auth-page'))window.OrbitaShell?.postMessage('logout');
    signedIn = active;
    window.OrbitaShell?.postMessage(active ? 'signed-in' : 'signed-out');
   }
