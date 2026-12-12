@@ -65,3 +65,5 @@ body{overflow-x:clip}
  .topbar:has(div.topbar-actions) h1,.topbar:has(div.topbar-actions)>svg{display:none}
  .topbar div.topbar-actions{width:auto;flex:1}
 }
+.native-voice{color:var(--primary);font-size:13px;font-weight:700;background:#a6f06c12}
+@media(max-width:375px){.topbar div.topbar-actions{gap:0;justify-content:space-between}.topbar-actions .icon-btn{min-width:40px}}

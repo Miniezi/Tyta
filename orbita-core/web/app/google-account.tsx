@@ -3,7 +3,7 @@ import {Button} from '@/components/ui/button';
 import {api} from '@/lib/api';
 export function GoogleStart(){
  const [busy,setBusy]=useState(false),[pending,setPending]=useState(()=>sessionStorage.getItem('orbita-google-pending')==='1'),[error,setError]=useState('');
- useEffect(()=>{const reset=()=>{setBusy(false);setPending(sessionStorage.getItem('orbita-google-pending')==='1')};window.addEventListener('pageshow',reset);return()=>window.removeEventListener('pageshow',reset)},[]);
+ useEffect(()=>{const reset=()=>{setBusy(false);setPending(sessionStorage.getItem('orbita-google-pending')==='1')};window.addEventListener('pageshow',reset);window.addEventListener('focus',reset);document.addEventListener('visibilitychange',reset);return()=>{window.removeEventListener('pageshow',reset);window.removeEventListener('focus',reset);document.removeEventListener('visibilitychange',reset)}},[]);
  async function cancel(){setBusy(true);setError('');try{await api('auth/google/cancel',{});sessionStorage.removeItem('orbita-google-pending');setPending(false)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
  return <div className="google-start"><Button type="button" className="full" size="lg" variant="outline" disabled={busy} onClick={()=>{sessionStorage.setItem('orbita-google-pending','1');setPending(true);setBusy(true);location.assign('/api/auth/google')}}>{busy?'Подождите…':'Войти через Google'}</Button>{pending&&<Button type="button" className="full" variant="ghost" disabled={busy} onClick={()=>void cancel()}>Отменить вход через Google</Button>}{error&&<p role="alert" className="google-error">{error}</p>}</div>
 }
