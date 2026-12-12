@@ -2,7 +2,8 @@ package site.orbita.client;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -15,7 +16,7 @@ import android.widget.*;
 import java.util.Arrays;
 
 /** Private app surface. No JavascriptInterface, external pages or local file access. */
-public final class EmbeddedActivity extends Activity {
+public final class EmbeddedActivity extends ComponentActivity {
  private static final String HOST="orbita-chat.duckdns.org";
  private static final Uri ORIGIN=Uri.parse("https://"+HOST);
  private static final int MIC=32, FILE=33;
@@ -117,12 +118,11 @@ public final class EmbeddedActivity extends Activity {
     return true;
    }
   });
-  if(android.os.Build.VERSION.SDK_INT>=33){
-   getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{
-     if(web.canGoBack())web.goBack();else finish();
-    });
-  }
+  getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
+   @Override public void handleOnBackPressed(){
+    if(web.canGoBack())web.goBack();else finish();
+   }
+  });
   load(getIntent());
  }
  private void failed(){
@@ -173,7 +173,6 @@ public final class EmbeddedActivity extends Activity {
   web.postWebMessage(new WebMessage("orbita-call-bridge-v1",new WebMessagePort[]{pair[1]}),ORIGIN);
   if(attempt<3)web.postDelayed(()->{if(!CallPanel.ready&&port==pair[0])connect(ticket,attempt+1);},1500);
  }
- @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
  @Override protected void onDestroy(){
   disconnect();web.stopLoading();((FrameLayout)web.getParent()).removeView(web);web.destroy();super.onDestroy();
  }
