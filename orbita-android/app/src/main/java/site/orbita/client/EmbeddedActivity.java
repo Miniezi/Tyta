@@ -1,6 +1,11 @@
 package site.orbita.client;
 
 import android.Manifest;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.Collections;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import android.annotation.SuppressLint;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
@@ -27,6 +32,19 @@ public final class EmbeddedActivity extends ComponentActivity {
  private ValueCallback<Uri[]> chooser;
  private WebMessagePort port;
  private int generation;
+ private boolean signedIn,resumed;
+ private String script;
+ private void requestNotifications(){
+  if(!signedIn||!resumed||pending!=null||android.os.Build.VERSION.SDK_INT<33)return;
+  var prefs=getSharedPreferences("shell",MODE_PRIVATE);
+  if(prefs.getBoolean("askedNotifications",false)||
+   checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)return;
+  prefs.edit().putBoolean("askedNotifications",true).apply();
+  requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},34);
+ }
+ @Override protected void onResume(){super.onResume();resumed=true;requestNotifications();}
+ @Override protected void onPause(){resumed=false;super.onPause();}
+
 
  static boolean trusted(Uri uri){
   return uri!=null && "https".equals(uri.getScheme()) && HOST.equals(uri.getEncodedAuthority());
@@ -70,10 +88,25 @@ public final class EmbeddedActivity extends ComponentActivity {
   s.setSafeBrowsingEnabled(true);
   s.setUserAgentString(s.getUserAgentString()+" OrbitaEmbedded/2");
   CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+  try(InputStream asset=getAssets().open("shell.js");
+      java.util.Scanner reader=new java.util.Scanner(asset,StandardCharsets.UTF_8.name())){
+   script=reader.useDelimiter("\\A").next();
+  }catch(java.io.IOException e){throw new IllegalStateException(e);}
+  if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+   WebViewCompat.addWebMessageListener(web,"OrbitaShell",Collections.singleton(ORIGIN.toString()),
+    (view,msg,source,mainFrame,reply)->{
+     if(!mainFrame||!trusted(source)||!home()||msg.getType()!=androidx.webkit.WebMessageCompat.TYPE_STRING)return;
+     signedIn="signed-in".equals(msg.getData());
+     requestNotifications();
+    });
+  }
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
     Uri u=r.getUrl();
     if(trusted(u))return false;
+    if(r.isForMainFrame()&&r.hasGesture()&&home()&&"orbita-settings://launch".equals(u.toString())){
+     startActivity(new Intent(EmbeddedActivity.this,LaunchSettingsActivity.class));return true;
+    }
     if(r.isForMainFrame() && "https".equals(u.getScheme()) &&
        (r.hasGesture() || "accounts.google.com".equals(u.getEncodedAuthority()))){
      try{startActivity(new Intent(Intent.ACTION_VIEW,u).addCategory(Intent.CATEGORY_BROWSABLE));}
@@ -82,15 +115,18 @@ public final class EmbeddedActivity extends ComponentActivity {
     return true;
    }
    @Override public void onPageStarted(WebView w,String url,Bitmap icon){
-    disconnect();
+    signedIn=false;disconnect();
     if(!trusted(Uri.parse(url))){w.stopLoading();failed();}
    }
    @Override public void onPageFinished(WebView w,String url){
-    if(!home()||!url.equals(w.getUrl()))return;
+    if(!home()||!trusted(Uri.parse(url)))return;
     splash.setVisibility(View.GONE);
     CookieManager.getInstance().flush();
     if(callback(Uri.parse(url)))w.clearHistory();
-    if("/".equals(Uri.parse(url).getPath()))connect(generation,0);
+    if("/".equals(Uri.parse(w.getUrl()).getPath())){
+     w.evaluateJavascript(script,null);
+     connect(generation,0);
+    }
    }
    @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
     if(r.isForMainFrame())failed();

@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+ <shortcut android:shortcutId="orbita_mode" android:shortcutShortLabel="@string/launch_mode" android:icon="@drawable/ic_orbita">
+  <intent android:action="android.intent.action.VIEW" android:targetPackage="site.orbita.client" android:targetClass="site.orbita.client.LaunchSettingsActivity"/>
+ </shortcut>
+</shortcuts>

@@ -47,7 +47,7 @@ public final class OrbitaActivity extends Activity {
  };
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
   Uri link=getIntent().getData();
-  if(EmbeddedActivity.callback(link)&&getSharedPreferences("shell",MODE_PRIVATE).getBoolean("embedded",false)){
+  if(EmbeddedActivity.callback(link)&&StartActivity.embedded(this)){
    startActivity(new Intent(this,EmbeddedActivity.class).setData(link)
     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
    finish();return;
