@@ -23,3 +23,45 @@
 
 /* Google registration and cancellation: one centered column on every screen. */
 .google-login-page{grid-template-columns:minmax(0,1fr);align-items:center}.google-login-page .auth-form-wrap{width:100%;padding:24px}.google-login-form,.google-start{display:flex;flex-direction:column;gap:12px}.google-login-form h2{overflow-wrap:anywhere}.google-login-form .field{margin:0}.google-error{color:#fca5a5;overflow-wrap:anywhere}.google-start .full,.google-login-form .full{width:100%;white-space:normal;min-height:44px}.google-login-form input{width:100%;min-width:0}
+
+/* Android TWA and mobile browser layout */
+html{background:#13191f;color-scheme:dark;overflow-x:clip}
+body{overflow-x:clip}
+[data-slot=sidebar-wrapper]{min-height:0}
+.app-shell,.admin-page,.app-sidebar [data-sidebar=sidebar]{height:var(--app-height,100dvh)}
+.app-shell,.admin-page,.auth-page,.loading-page,[data-mobile=true][data-sidebar=sidebar]{
+ padding-inline:max(var(--edge,0px),env(safe-area-inset-left)) max(var(--edge,0px),env(safe-area-inset-right));
+ padding-top:max(var(--edge,0px),env(safe-area-inset-top));
+ padding-bottom:max(var(--edge,0px),env(safe-area-inset-bottom))
+}
+.auth-page,.loading-page{min-height:var(--app-height,100dvh)}
+.loading-page{background:#13191f;gap:14px;text-align:center}
+.loading-page img{border-radius:24px}
+.workspace,.workspace-body,.main-content,.messages{min-width:0;min-height:0}
+.messages{overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;overflow-wrap:anywhere}
+.connection-error{align-items:center;overflow-wrap:anywhere}
+.connection-error button{min-height:44px;flex-shrink:0}
+@media(max-width:767px),(pointer:coarse){
+ .app-dialog{max-height:calc(var(--app-height,100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);overflow-y:auto;overscroll-behavior:contain}
+ .icon-btn,.composer .icon-btn,.mobile-menu,.send-btn,.call-controls .icon-btn{min-width:44px;min-height:44px}
+ .topbar{padding:5px 8px;gap:5px;min-height:56px}
+ .topbar h1{min-width:0}
+ .topbar-actions{gap:0}
+ .composer-wrap{padding:0 8px 8px}
+ .composer{padding:4px;gap:3px}
+ .composer textarea{font-size:16px;max-height:min(132px,25dvh)}
+ .call-bar{padding:6px 8px;max-height:35%;overflow:auto}
+ .connection-error{padding:0 12px}
+ .messages{padding:10px 12px}
+ .settings-navigation button,.settings-back,.room-button{min-height:44px}
+}
+@media(max-width:480px){
+ .topbar:has(div.topbar-actions){display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 6px}
+ .topbar:has(div.topbar-actions)>svg{display:none}
+ .topbar div.topbar-actions{grid-column:1/-1;width:100%;justify-content:space-evenly}
+}
+@media(max-height:500px) and (pointer:coarse){
+ .topbar:has(div.topbar-actions){display:flex;min-height:46px;padding-block:0}
+ .topbar:has(div.topbar-actions) h1,.topbar:has(div.topbar-actions)>svg{display:none}
+ .topbar div.topbar-actions{width:auto;flex:1}
+}

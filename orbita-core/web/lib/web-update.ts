@@ -6,6 +6,8 @@ export function watchBuild(busy:()=>boolean){
  async function check(){
   if(closed||checking||document.hidden||!navigator.onLine||busy())return;
   checking=true;
+   // Refresh an existing notification worker only, without subscribing or reloading.
+   if("serviceWorker" in navigator)void navigator.serviceWorker.getRegistration('/').then(r=>r?.update()).catch(()=>{});
   try{
    const r=await fetch('/version.json',{cache:'no-store',signal:AbortSignal.timeout(6000)});
    if(!r.ok)return;
