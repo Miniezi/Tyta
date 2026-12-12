@@ -15,6 +15,7 @@ test('TWA bridge checks origin, session and command id before toggling audio',as
  const replies=[];
  const port={start(){},close(){},postMessage(m){replies.push(JSON.parse(m))}};
  const init=url=>window.dispatchEvent(Object.assign(new Event('message'),{data:'orbita-call-bridge-v1',origin:url,ports:[port]}));
+ init('null');assert.equal(replies.length,0);
  init('https://accounts.google.com');assert.equal(replies.length,0);
  init(origin);assert.equal(replies[0].session,'now');
  const command=(session,muted)=>port.onmessage({data:JSON.stringify({type:'call-command',id:'1',session,action:'both',muted,deaf:true})});
@@ -39,4 +40,15 @@ test('push worker shows inbox event, acknowledges it and opens only local routes
  const click=async data=>{events.notificationclick({notification:{close(){},data},waitUntil});await done};
  await click(shown[0].data);await click({url:'https://example.org/'});await click({url:'/api/auth/google'});
  assert.deepEqual(opened,[origin+'/?room=abc&view=call']);
+});
+
+test('WebView bridge accepts only the native port for the embedded shell',async()=>{
+ const src=await readFile(new URL('../web/lib/android-call.ts',import.meta.url),'utf8');
+ let receive,connected=0;
+ const window={addEventListener:(_,fn)=>receive=fn,removeEventListener(){}};
+ const connect=Function('window','location','navigator',stripTypeScriptTypes(src).replaceAll('export function','function')+';return connectAndroidCall')(window,{origin:'https://orbita-chat.duckdns.org'},{userAgent:'test OrbitaEmbedded/2'});
+ const stop=connect(()=>null);
+ const event={data:'orbita-call-bridge-v1',origin:'',isTrusted:true,source:null,ports:[{start(){connected++},postMessage(){},close(){}}]};
+ receive({...event,source:{}});receive({...event,isTrusted:false});receive({...event,origin:'https://example.com'});
+ assert.equal(connected,0);receive(event);assert.equal(connected,1);stop();
 });

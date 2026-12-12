@@ -6,7 +6,14 @@ export function publishAndroidCall(call:VoiceCall|null,ack=''){
 export function connectAndroidCall(getCall:()=>VoiceCall|null){
  let queue=Promise.resolve();const seen=new Set<string>();
  const connect=(event:MessageEvent)=>{
-  if(event.origin!==location.origin||event.data!=='orbita-call-bridge-v1'||!event.ports[0])return;
+  if(event.data!=='orbita-call-bridge-v1'||!event.ports?.[0])return;
+  // Framework WebView.postWebMessage has no source window. Ordinary web frames
+  // (including sandboxed frames with opaque origins) cannot supply a null source.
+  const nativePort=event.isTrusted && event.source===null &&
+   (event.origin===''||event.origin==='null') &&
+   location.origin==='https://orbita-chat.duckdns.org' &&
+   navigator.userAgent.includes('OrbitaEmbedded/2');
+  if(event.origin!==location.origin&&!nativePort)return;
   port?.close();port=event.ports[0];seen.clear();
   port.onmessage=(event:MessageEvent)=>{queue=queue.then(async()=>{
    let data:any;try{data=JSON.parse(event.data)}catch{return}
