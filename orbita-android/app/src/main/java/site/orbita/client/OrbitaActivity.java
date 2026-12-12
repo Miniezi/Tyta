@@ -46,6 +46,12 @@ public final class OrbitaActivity extends Activity {
   @Override public void onServiceDisconnected(ComponentName name){session=null;CallPanel.disconnect();}
  };
  @Override public void onCreate(Bundle saved){super.onCreate(saved);
+  Uri link=getIntent().getData();
+  if(EmbeddedActivity.callback(link)&&getSharedPreferences("shell",MODE_PRIVATE).getBoolean("embedded",false)){
+   startActivity(new Intent(this,EmbeddedActivity.class).setData(link)
+    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+   finish();return;
+  }
   discover();
  }
  private static Uri validOrigin(String input){

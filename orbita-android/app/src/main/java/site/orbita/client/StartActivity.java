@@ -16,15 +16,16 @@ import android.widget.ScrollView;
 public final class StartActivity extends Activity {
  private TextView status;
  @Override public void onCreate(Bundle state){super.onCreate(state);
-  if(getPreferences(0).getBoolean("started",false)&&getSystemService(NotificationManager.class).areNotificationsEnabled()){open();return;}
+
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(28,40,28,30);body.setBackgroundColor(Color.rgb(19,25,31));
   body.setOnApplyWindowInsetsListener((v,insets)->{body.setPadding(28,40+insets.getSystemWindowInsetTop(),28,30+insets.getSystemWindowInsetBottom());return insets;});
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(body);setContentView(scroll);
   text(body,"Орбита",30);text(body,"Друзья, чаты и голос",20);
-  text(body,"Клиент использует поддерживающий TWA браузер, например актуальный Chrome. Войдите в аккаунт и включите push: Настройки → Уведомления → Включить на этом устройстве.",16);
+  text(body,"2.0 · Предварительная версия. Во встроенном режиме нет панели браузера. При первом запуске войдите заново. Для прежней сессии и Web Push используйте режим браузера.",16);
   status=text(body,"",15);
+  button(body,"Открыть в приложении",v->open(true));
+  button(body,"Открыть через браузер · TWA",v->open(false));
   button(body,"Разрешить уведомления",v->{if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);else settings();});
-  button(body,"Открыть Орбиту",v->{getPreferences(0).edit().putBoolean("started",true).apply();open();});
   button(body,"Настройки уведомлений Android",v->settings());
   text(body,"Для push нужны разрешения Android, браузера и подписка на сервере. Доставка в фоне пока не проверена. Принудительная остановка браузера, запрет уведомлений или отсутствие сети могут блокировать доставку. Это тестовая сборка; работу голоса с выключенным экраном нужно проверить на вашем телефоне.",14);
  }
@@ -41,5 +42,8 @@ public final class StartActivity extends Activity {
   status.setText(enabled?"Android разрешает уведомления. Проверьте подписку в Орбите.":"Уведомления отключены. Разрешите их в настройках Android.");
  }
  private void settings(){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
- private void open(){startActivity(new Intent(this,OrbitaActivity.class));finish();}
+ private void open(boolean embedded){
+  getSharedPreferences("shell",MODE_PRIVATE).edit().putBoolean("embedded",embedded).apply();
+  startActivity(new Intent(this,embedded?EmbeddedActivity.class:OrbitaActivity.class));
+ }
 }
