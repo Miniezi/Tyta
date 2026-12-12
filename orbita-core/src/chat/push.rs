@@ -95,7 +95,10 @@ fn send(endpoint: &str, k: &SigningKey) -> Option<u16> {
 }
 pub async fn config() -> Response {
     let pk = WAKE.get().and_then(|_| key()).map(|k| public(&k));
-    reply(S::OK, json!({"enabled":pk.is_some(),"publicKey":pk}))
+    reply(
+        S::OK,
+        json!({"enabled":pk.is_some(),"publicKey":pk,"android":fcm::config()}),
+    )
 }
 pub(super) fn manage(
     db: &Connection,
@@ -135,7 +138,19 @@ pub(super) fn manage(
     if WAKE.get().is_none() {
         return Err((S::SERVICE_UNAVAILABLE, "Push не настроен"));
     }
-    audience(ep)?;
+    if let Some(token) = ep.strip_prefix("fcm:") {
+        if !fcm::token(token) {
+            return Err(BAD);
+        }
+        if fcm::config().is_none() {
+            return Err((S::SERVICE_UNAVAILABLE, "Firebase не настроен"));
+        }
+    } else {
+        audience(ep)?;
+        if !cfg!(test) && key().is_none() {
+            return Err((S::SERVICE_UNAVAILABLE, "VAPID не настроен"));
+        }
+    }
     match route {
         "push/subscribe" => {
             rate(db, &format!("push-sub:{u}"), 12, 60000, t)?;
@@ -241,7 +256,7 @@ fn items(db: &Connection, u: &str, cursor: i64) -> R<(i64, Vec<Value>)> {
         if a["kind"] == "call" {
             url.push_str("&view=call");
         }
-        out.push(json!({"id":a["id"],"kind":a["kind"],"title":title,"body":if p["previews"]==true&&!body.is_empty(){body.chars().take(150).collect::<String>()}else{"Открыть Орбиту".into()},"url":url,"silent":p["sounds"]==false}));
+        out.push(json!({"id":a["id"],"created":a["created"],"room":a["room"],"kind":a["kind"],"title":title,"body":if p["previews"]==true&&!body.is_empty(){body.chars().take(150).collect::<String>()}else{"Открыть Орбиту".into()},"url":url,"silent":p["sounds"]==false}));
     }
     Ok((max, out))
 }
@@ -347,12 +362,14 @@ fn flush(db: &Connection, mut deliver: impl FnMut(&str) -> Option<u16>) -> R<()>
     Ok(())
 }
 pub fn start(path: PathBuf) {
-    let Some(k) = key() else { return };
+    let k = key();
+    let delivery = k.is_some() || fcm::config().is_some();
     let (tx, rx) = sync_channel(1);
     if WAKE.set(tx).is_err() {
         return;
     }
     std::thread::spawn(move || {
+        let mut android = fcm::Client::default();
         let mut ringing = true;
         loop {
             if ringing {
@@ -377,7 +394,11 @@ pub fn start(path: PathBuf) {
                         missed(&tx, now())?;
                         sql(tx.commit())?;
                     }
-                    flush(&db, |endpoint| send(endpoint, &k))
+                    if !delivery { return Ok(()); }
+                    flush(&db, |endpoint| match endpoint.strip_prefix("fcm:") {
+                        Some(token) => android.send(token),
+                        None => send(endpoint, k.as_ref()?),
+                    })
                 })
                 .is_err()
             {

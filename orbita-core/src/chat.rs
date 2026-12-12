@@ -1,3 +1,4 @@
+mod fcm;
 pub mod push;
 mod visibility;
 pub mod events;
@@ -88,7 +89,15 @@ exec(db,"DELETE FROM files WHERE id=?1 AND room=?2 AND NOT EXISTS(SELECT 1 FROM 
  let c=call(db,uid,text(&b["session"],1,80)?,t)?;let r=room(db,uid,c["room"].as_str().ok_or(DB)?)?;dm_check(db,uid,&r)?;
  let (servers,relay)=crate::transport::ice(uid,t);return Ok(json!({"iceServers":servers,"relay":relay}))
 },
-"voice/join"=>{if u["voiceBlocked"]!=0{return Err(DENY)}let rid=text(&b["room"],1,80)?;let r=room(db,uid,rid)?;if r["kind"]=="text"{return Err(BAD)}dm_check(db,uid,&r)?;let count:i64=sql(db.query_row("SELECT COUNT(*) FROM calls WHERE room=? AND expires>? AND user<>?",params![rid,t,uid],|r|r.get(0)))?;if count>=8{return Err(OLD)}let moderator=exists(db,"SELECT 1 FROM users WHERE id=? AND admin=1",[uid])?;if moderator {visibility::audit(db,uid,"voice_join",rid,"Подключение модератора",t)?;}let sid=id();exec(db,"INSERT INTO calls(user,room,session,muted,expires) VALUES(?,?,?,?,?) ON CONFLICT(user) DO UPDATE SET room=excluded.room,session=excluded.session,muted=excluded.muted,expires=excluded.expires",params![uid,rid,sid,if moderator || b["muted"]==true{1}else{0},t+30000])?;let (ice,relay)=crate::transport::ice(uid,t);return Ok(json!({"session":sid,"iceServers":ice,"relay":relay}));},
+"voice/decline"=>{
+ let invite=b["invite"].as_i64().ok_or(BAD)?;
+ if exec(db,"UPDATE alerts SET seen=1,kind='declined' WHERE id=? AND user=? AND kind='call' AND seen=0",params![invite,uid])?!=1{return Err(OLD)}
+ return Ok(json!({"ok":true}))
+},
+"voice/join"=>{if u["voiceBlocked"]!=0{return Err(DENY)}let rid=text(&b["room"],1,80)?;let r=room(db,uid,rid)?;if r["kind"]=="text"{return Err(BAD)}dm_check(db,uid,&r)?;if let Some(invite)=b["invite"].as_i64().filter(|v|*v>0){
+ if !exists(db,"SELECT 1 FROM alerts a JOIN calls c ON c.user=a.actor AND c.room=a.room WHERE a.id=?1 AND a.user=?2 AND a.room=?3 AND a.kind='call' AND a.seen=0 AND a.created>?4-30000 AND c.expires>?4",params![invite,uid,rid,t])?{return Err(OLD)}
+}
+let count:i64=sql(db.query_row("SELECT COUNT(*) FROM calls WHERE room=? AND expires>? AND user<>?",params![rid,t,uid],|r|r.get(0)))?;if count>=8{return Err(OLD)}let moderator=exists(db,"SELECT 1 FROM users WHERE id=? AND admin=1",[uid])?;if moderator {visibility::audit(db,uid,"voice_join",rid,"Подключение модератора",t)?;}let sid=id();exec(db,"INSERT INTO calls(user,room,session,muted,expires) VALUES(?,?,?,?,?) ON CONFLICT(user) DO UPDATE SET room=excluded.room,session=excluded.session,muted=excluded.muted,expires=excluded.expires",params![uid,rid,sid,if moderator || b["muted"]==true{1}else{0},t+30000])?;let (ice,relay)=crate::transport::ice(uid,t);return Ok(json!({"session":sid,"iceServers":ice,"relay":relay}));},
 "voice/resume"|"voice/mute"=>{if u["voiceBlocked"]!=0{return Err(DENY)}let sid=text(&b["session"],1,80)?;let c=call(db,uid,sid,if route=="voice/resume"{t-300000}else{t})?;let r=room(db,uid,c["room"].as_str().ok_or(DB)?)?;dm_check(db,uid,&r)?;if route=="voice/resume"{exec(db,"UPDATE calls SET expires=? WHERE user=? AND session=?",params![t+30000,uid,sid])?;}else{exec(db,"UPDATE calls SET muted=? WHERE user=? AND session=?",params![if b["muted"]==true{1}else{0},uid,sid])?;}},
 "voice/leave"=>{exec(db,"DELETE FROM calls WHERE user=? AND session=?",params![uid,text(&b["session"],1,80)?])?;},
 "voice/signal"=>{if u["voiceBlocked"]!=0{return Err(DENY)}let sid=text(&b["session"],1,80)?;let target=text(&b["target"],1,80)?;let ts=text(&b["targetSession"],1,80)?;let c=call(db,uid,sid,t)?;let other=call(db,target,ts,t)?;if c["room"]!=other["room"]||target==uid{return Err(OLD)}let rid=c["room"].as_str().ok_or(DB)?;let r=room(db,uid,rid)?;room(db,target,rid)?;dm_check(db,uid,&r)?;if !exists(db,"SELECT 1 FROM users WHERE id=? AND banned=0 AND voiceBlocked=0",[target])?{return Err(DENY)}let signal=b.get("signal").filter(|s|s.is_object()).ok_or(BAD)?.to_string();if signal.encode_utf16().count()>32000{return Err(BAD)}exec(db,"INSERT INTO signals(room,sender,target,targetSession,senderSession,body,created) VALUES(?,?,?,?,?,?,?)",params![rid,uid,target,ts,sid,signal,t])?;exec(db,"DELETE FROM signals WHERE created<?",[t-90000])?;},
