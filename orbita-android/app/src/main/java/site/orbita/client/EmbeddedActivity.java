@@ -117,6 +117,12 @@ public final class EmbeddedActivity extends Activity {
     return true;
    }
   });
+  if(android.os.Build.VERSION.SDK_INT>=33){
+   getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{
+     if(web.canGoBack())web.goBack();else finish();
+    });
+  }
   load(getIntent());
  }
  private void failed(){
