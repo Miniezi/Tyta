@@ -42,8 +42,14 @@ public final class EmbeddedActivity extends ComponentActivity {
   prefs.edit().putBoolean("askedNotifications",true).apply();
   requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},34);
  }
- @Override protected void onResume(){super.onResume();resumed=true;requestNotifications();}
- @Override protected void onPause(){resumed=false;super.onPause();}
+ private final Runnable syncVoice=()->{
+  if(web!=null&&home())web.evaluateJavascript("window.orbitaNativeActive="+(VoiceService.active!=null),null);
+ };
+ @Override protected void onResume(){
+  super.onResume();resumed=true;requestNotifications();
+  VoiceService.webRefresh=syncVoice;syncVoice.run();
+ }
+ @Override protected void onPause(){if(VoiceService.webRefresh==syncVoice)VoiceService.webRefresh=null;resumed=false;super.onPause();}
 
 
  static boolean trusted(Uri uri){
@@ -133,7 +139,7 @@ public final class EmbeddedActivity extends ComponentActivity {
     CookieManager.getInstance().flush();
     if(callback(Uri.parse(url)))w.clearHistory();
     if("/".equals(Uri.parse(w.getUrl()).getPath())){
-     w.evaluateJavascript(script,null);
+     w.evaluateJavascript(script,null);syncVoice.run();
      connect(generation,0);
     }
    }

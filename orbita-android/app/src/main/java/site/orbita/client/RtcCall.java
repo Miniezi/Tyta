@@ -52,7 +52,7 @@ final class RtcCall {
     sid=data.getString("session");
     ice(data);
     lastPoll=SystemClock.elapsedRealtime();
-    if(!closed&&!user.optBoolean("admin"))setMuted(false);
+    if(!closed&&!user.optBoolean("admin")&&!user.optBoolean("voiceBlocked"))setMuted(false);
     if(!closed)poll();
    }catch(Exception|LinkageError e){listener.ended("Не удалось войти в звонок");close();}
   });
@@ -93,7 +93,7 @@ final class RtcCall {
     if(!peers.containsKey(id)){
      Peer peer=new Peer(id,session);peers.put(id,peer);
      // A browser peer offers immediately. For two native peers elect one offerer.
-     if(me.compareTo(id)<0)worker.schedule(()->{if(peer.live()&&peer.pc.getRemoteDescription()==null)peer.offer();},1800,TimeUnit.MILLISECONDS);
+     if(!closed&&me.compareTo(id)<0)worker.schedule(()->{if(peer.live()&&peer.pc.getRemoteDescription()==null)peer.offer();},1800,TimeUnit.MILLISECONDS);
     }
    }
    for(String id:new ArrayList<>(peers.keySet()))if(!live.contains(id))peers.remove(id).release();

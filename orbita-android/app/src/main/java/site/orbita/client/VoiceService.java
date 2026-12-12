@@ -13,7 +13,7 @@ import java.util.UUID;
 /** Started exclusively from a visible activity after user consent. */
 public final class VoiceService extends Service implements RtcCall.Listener {
  static VoiceService active;
- static Runnable refresh;
+ static Runnable refresh,webRefresh;
  static final int ID=9101;
  private final Handler main=new Handler(Looper.getMainLooper());
  private final String ticket=UUID.randomUUID().toString();
@@ -41,7 +41,7 @@ public final class VoiceService extends Service implements RtcCall.Listener {
   call=new RtcCall(this,room,Api.current(),this);
   getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("voice_native","Активный разговор",NotificationManager.IMPORTANCE_LOW));
   try{startForeground(ID,notification());}catch(RuntimeException e){stopSelf();return START_NOT_STICKY;}
-  active=this;
+  active=this;if(webRefresh!=null)webRefresh.run();
   audio=getSystemService(AudioManager.class);previousMode=audio.getMode();oldSpeaker=audio.isSpeakerphoneOn();
   audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
   focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -86,14 +86,14 @@ public final class VoiceService extends Service implements RtcCall.Listener {
  });}
  @Override public void onDestroy(){
   if(call!=null)call.close();
-  if(network!=null)network.unregisterNetworkCallback(changes);
+  if(network!=null)try{network.unregisterNetworkCallback(changes);}catch(IllegalArgumentException ignored){}
   if(audio!=null){
    audio.abandonAudioFocusRequest(focus);
    if(Build.VERSION.SDK_INT>=31)audio.clearCommunicationDevice();
    else {audio.stopBluetoothSco();audio.setBluetoothScoOn(false);audio.setSpeakerphoneOn(oldSpeaker);}
    audio.setMode(previousMode);
   }
-  if(active==this){active=null;OrbitaTelecom.end();if(refresh!=null)refresh.run();}
+  if(active==this){active=null;if(webRefresh!=null)webRefresh.run();OrbitaTelecom.end();if(refresh!=null)refresh.run();}
   stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
  }
 }

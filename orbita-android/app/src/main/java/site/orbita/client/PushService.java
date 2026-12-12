@@ -97,8 +97,11 @@ public final class PushService extends FirebaseMessagingService {
    .setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(true).setContentIntent(content).setAutoCancel(true);
   if(ring){
    PendingIntent reject=PendingIntent.getBroadcast(c,(int)id,new Intent(c,DeclineReceiver.class).putExtra("invite",id),flags);
-   n.setCategory(Notification.CATEGORY_CALL).setTimeoutAfter(30000)
-    .addAction(new Notification.Action.Builder(null,"Ответить",content).build())
+   n.setCategory(Notification.CATEGORY_CALL).setTimeoutAfter(Math.max(1000,item.optLong("created")+30000-System.currentTimeMillis()));
+   if(Build.VERSION.SDK_INT>=31){
+    Person caller=new Person.Builder().setName("Орбита").setImportant(true).build();
+    n.setStyle(Notification.CallStyle.forIncomingCall(caller,reject,content));
+   }else n.addAction(new Notification.Action.Builder(null,"Ответить",content).build())
     .addAction(new Notification.Action.Builder(null,"Отклонить",reject).build());
   }
   try{nm.notify("orbita-event",(int)id,n.build());}catch(SecurityException ignored){}
@@ -106,7 +109,9 @@ public final class PushService extends FirebaseMessagingService {
  static void dismiss(Context c,long id){c.getSystemService(NotificationManager.class).cancel("orbita-event",(int)id);}
  static void decline(Context c,long id){
   dismiss(c,id);OrbitaTelecom.end();
-  Api api=Api.current();
-  Api.IO.execute(()->{try{api.request("voice/decline",obj("invite",id));}catch(Exception ignored){}});
+  sendDecline(id);
+ }
+ static void sendDecline(long id){
+  Api.IO.execute(()->{try{Api.current().request("voice/decline",obj("invite",id));}catch(Exception ignored){}});
  }
 }

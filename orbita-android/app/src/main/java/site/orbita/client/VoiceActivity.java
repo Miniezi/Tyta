@@ -19,6 +19,7 @@ public final class VoiceActivity extends Activity {
  @Override protected void onCreate(Bundle state){
   super.onCreate(state);
   room=getIntent().getStringExtra("room");invite=getIntent().getLongExtra("invite",0);
+  if(invite>0&&Build.VERSION.SDK_INT>=27){setShowWhenLocked(true);setTurnScreenOn(true);}
   ScrollView scroll=new ScrollView(this);
   scroll.setBackgroundColor(Color.rgb(19,25,31));
   layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
@@ -57,7 +58,7 @@ public final class VoiceActivity extends Activity {
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;
   }
-  if(invite>0){PushService.dismiss(this,invite);OrbitaTelecom.answered();}
+  if(invite>0){if(Build.VERSION.SDK_INT>=27)setShowWhenLocked(false);PushService.dismiss(this,invite);OrbitaTelecom.answered();}
   try{startForegroundService(new Intent(this,VoiceService.class).putExtra("room",room).putExtra("invite",invite));}
   catch(RuntimeException e){Toast.makeText(this,"Не удалось запустить звонок",Toast.LENGTH_LONG).show();}
  }
