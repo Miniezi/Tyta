@@ -20,7 +20,8 @@ const DENY:Error=(S::FORBIDDEN,"Нет доступа");
 const GONE:Error=(S::NOT_FOUND,"Не найдено");
 const DB:Error=(S::INTERNAL_SERVER_ERROR,"Ошибка базы данных");
 const OLD:Error=(S::CONFLICT,"Соединение устарело");
-fn sql<T>(v:rusqlite::Result<T>)->R<T>{v.map_err(|_|DB)}
+#[track_caller]
+fn sql<T>(v:rusqlite::Result<T>)->R<T>{v.map_err(crate::storage::failure)}
 fn now()->i64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64}
 fn id()->String{Uuid::new_v4().to_string()}
 fn text(v:&Value,min:usize,max:usize)->R<&str>{let s=v.as_str().ok_or(BAD)?.trim();if (min..=max).contains(&s.encode_utf16().count()){Ok(s)}else{Err(BAD)}}
@@ -36,7 +37,7 @@ fn room(db:&Connection,u:&str,r:&str)->R<Value>{let v=one(db,"SELECT * FROM room
 fn blocked(db:&Connection,a:&str,b:&str)->R<bool>{exists(db,"SELECT 1 FROM blocks WHERE (user=?1 AND target=?2) OR (user=?2 AND target=?1)",params![a,b])}
 fn dm_check(db:&Connection,u:&str,r:&Value)->R<()> {if r["kind"]=="dm"{if let Some(o)=one(db,"SELECT user FROM room_members WHERE room=? AND user<>?",params![r["id"].as_str(),u])?{if blocked(db,u,o["user"].as_str().ok_or(DB)?)?{return Err(DENY)}}else{return Err((S::GONE,"Собеседник удалён или покинул переписку"))}}Ok(())}
 fn write_allowed(h:&HeaderMap)->R<()> {if std::env::var("ORBITA_ALLOW_TEST_WRITES").as_deref()!=Ok("YES"){return Err((S::SERVICE_UNAVAILABLE,"Тестовая запись не включена"))}let origin=std::env::var("ORBITA_TEST_ORIGIN").map_err(|_|DENY)?;if h.get("origin").and_then(|v|v.to_str().ok())!=Some(origin.as_str()){return Err(DENY)}Ok(())}
-fn writable(p:&PathBuf)->R<Connection>{let db=sql(Connection::open_with_flags(p,OpenFlags::SQLITE_OPEN_READ_WRITE))?;sql(db.busy_timeout(Duration::from_secs(2)))?;sql(db.execute_batch("PRAGMA foreign_keys=ON"))?;Ok(db)}
+fn writable(p:&PathBuf)->R<Connection>{let db=sql(Connection::open_with_flags(p,OpenFlags::SQLITE_OPEN_READ_WRITE))?;sql(db.busy_timeout(Duration::from_secs(5)))?;sql(db.execute_batch("PRAGMA foreign_keys=ON"))?;Ok(db)}
 fn rate(db:&Connection,key:&str,limit:i64,window:i64,t:i64)->R<()> {let n:i64=sql(db.query_row("INSERT INTO attempts(key,count,until) VALUES(?1,1,?2) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN until<=?3 THEN 1 ELSE count+1 END,until=CASE WHEN until<=?3 THEN excluded.until ELSE until END RETURNING count",params![key,t+window,t],|r|r.get(0)))?;if n>limit{return Err((S::TOO_MANY_REQUESTS,"Слишком много запросов"))}Ok(())}
 async fn task(f:impl FnOnce()->R<Value>+Send+'static)->Response{match tokio::task::spawn_blocking(f).await{Ok(Ok(v))=>reply(S::OK,v),Ok(Err((s,e)))=>reply(s,json!({"error":e})),Err(_)=>reply(DB.0,json!({"error":DB.1}))}}
 const MESSAGES:&str="SELECT m.*,u.name,u.avatar,f.name AS filename,f.type AS filetype,f.size AS filesize FROM messages m JOIN users u ON u.id=m.user LEFT JOIN files f ON f.id=m.file WHERE m.room=? AND m.created<? ORDER BY m.created DESC,m.id DESC LIMIT 80";

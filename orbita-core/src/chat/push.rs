@@ -18,7 +18,7 @@ pub fn wake() {
         let _ = tx.try_send(());
     }
 }
-fn key() -> Option<SigningKey> {
+pub(super) fn key() -> Option<SigningKey> {
     SigningKey::from_slice(&B.decode(std::env::var("ORBITA_VAPID_PRIVATE").ok()?).ok()?).ok()
 }
 fn public(k: &SigningKey) -> String {
@@ -271,7 +271,7 @@ fn device(path: PathBuf, h: HeaderMap, ack: Option<Value>, foreground: bool) -> 
         .filter(|s| s.len() == 72)
         .ok_or(DENY)?;
     let mut db = writable(&path)?;
-    let tx = sql(db.transaction())?;
+    let tx = sql(db.transaction_with_behavior(if ack.is_some(){rusqlite::TransactionBehavior::Immediate}else{rusqlite::TransactionBehavior::Deferred}))?;
     let d = one(
         &tx,
         &format!("SELECT d.* {LIVE} AND d.token=?2"),

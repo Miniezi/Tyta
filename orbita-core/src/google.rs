@@ -31,11 +31,12 @@ pub(crate) fn status()->&'static str{
  if config().is_ok()&&std::env::var("ORBITA_ALLOW_TEST_WRITES").as_deref()==Ok("YES"){"Настроен"}else if ["ORBITA_GOOGLE_CLIENT_ID","ORBITA_GOOGLE_CLIENT_SECRET","ORBITA_GOOGLE_REDIRECT_URI"].iter().all(|k|std::env::var(k).unwrap_or_default().is_empty()){"Не настроен"}else{"Ошибка конфигурации"}
 }
 fn now()->i64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64}
-fn sql<T>(v:rusqlite::Result<T>)->R<T>{v.map_err(|_|DB)}
+#[track_caller]
+fn sql<T>(v:rusqlite::Result<T>)->R<T>{v.map_err(crate::storage::failure)}
 fn database(path:&PathBuf)->R<Connection>{
  if std::env::var("ORBITA_ALLOW_TEST_WRITES").as_deref()!=Ok("YES"){return Err(DENIED)}
  let db=sql(Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_WRITE))?;
- sql(db.busy_timeout(Duration::from_secs(2)))?;sql(db.execute_batch("PRAGMA foreign_keys=ON"))?;Ok(db)
+ sql(db.busy_timeout(Duration::from_secs(5)))?;sql(db.execute_batch("PRAGMA foreign_keys=ON"))?;Ok(db)
 }
 fn origin(h:&HeaderMap)->R<()>{
  let expected=std::env::var("ORBITA_TEST_ORIGIN").map_err(|_|DENIED)?;
@@ -142,10 +143,12 @@ fn account(db:&mut Connection,h:&HeaderMap,action:&str,b:&Value)->R<Response>{
   sql(tx.execute("DELETE FROM sessions WHERE user=? AND hash<>?",params![id,s]))?;
  },
  "login"=>{
+  crate::storage::terms(&b)?;
   let login=b["login"].as_str().unwrap_or("").trim().to_ascii_lowercase();
   if login=="graph"||!(3..=24).contains(&login.len())||!login.bytes().all(|v|v.is_ascii_lowercase()||v.is_ascii_digit()||v==b'_'){return Err((S::BAD_REQUEST,"Выберите свободный логин из 3–24 латинских букв, цифр или подчёркиваний"))}
   if sql(tx.execute("UPDATE external_accounts SET needs_login=0 WHERE user=? AND needs_login=1",[&id]))?!=1{return Err(DENIED)}
   if sql(tx.execute("UPDATE OR IGNORE users SET login=? WHERE id=?",params![login,id]))?!=1{return Err(CONFLICT)}
+  sql(crate::storage::consent(&tx,&id,t))?;
  },_=>return Err(INVALID)
  }
  sql(tx.commit())?;Ok(reply(S::OK,json!({"ok":true})))

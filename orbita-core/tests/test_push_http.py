@@ -43,7 +43,7 @@ class PushHTTP(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as err:
                     api('push/subscribe',endpoint)
                 self.assertEqual(err.exception.code,401)
-                api('auth/register',dict(login='orbtest',password='temporary-test-pass',name='Test'))
+                api('auth/register',dict(terms='2026-12-12',login='orbtest',password='temporary-test-pass',name='Test'))
                 sub=api('push/subscribe',endpoint)
                 self.assertTrue(api('push/status',{**endpoint,**sub})['active'])
                 data=api('push/inbox',bearer=sub['token'])

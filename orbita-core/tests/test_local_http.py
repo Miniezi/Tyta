@@ -42,8 +42,11 @@ class LocalHTTP(unittest.TestCase):
                         headers={'Origin':ORIGIN,'Content-Type':'application/json'})
                     with c.open(request,timeout=6) as r:return json.load(r)
                 admin,ordinary=client(),client()
+                with self.assertRaises(urllib.error.HTTPError) as missing:
+                    api(ordinary,'auth/register',dict(login='regular',password='temporary-test-pass'))
+                self.assertEqual(missing.exception.code,400)
                 for c,login in [(admin,'testadmin'),(ordinary,'regular')]:
-                    api(c,'auth/register',{'login':login,'password':'temporary-test-pass','name':login})
+                    api(c,'auth/register',{'terms':'2026-12-12','login':login,'password':'temporary-test-pass','name':login})
                 for c in [admin,ordinary]:
                     with self.assertRaises(urllib.error.HTTPError) as error:api(c,'admin/visibility',{'key':'enabled','value':True,'admin':True})
                     self.assertEqual(error.exception.code,403)
@@ -51,6 +54,19 @@ class LocalHTTP(unittest.TestCase):
                 self.assertIsNone(api(admin,'state')['me'])
                 api(admin,'auth/login',{'login':'testadmin','password':'temporary-test-pass'})
                 self.assertTrue(api(admin,'state')['me']['owner'])
+                import sqlite3, concurrent.futures
+                with sqlite3.connect(env['ORBITA_DB']) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM audit WHERE action='terms_accepted' AND detail='2026-12-12'").fetchone()[0],2)
+                self.assertEqual(api(admin,'admin/overview')['devices']['total'],0)
+                self.assertEqual([u['login'] for u in api(admin,'admin/list?kind=users&filter=admins')['items']],['testadmin'])
+                self.assertEqual(api(admin,'admin/list?kind=users&filter=banned')['items'],[])
+                with self.assertRaises(urllib.error.HTTPError) as denied:
+                    api(ordinary,'admin/overview')
+                self.assertEqual(denied.exception.code,403)
+                with concurrent.futures.ThreadPoolExecutor(6) as pool:
+                    jobs=[pool.submit(api,ordinary,'preferences',{'patch':True,'previews':True}) if i%2 else pool.submit(api,ordinary,'preferences') for i in range(40)]
+                    for job in jobs:job.result()
+                self.assertTrue(api(ordinary,'preferences')['previews'])
                 api(admin,'admin/visibility',{'key':'enabled','value':True})
                 self.assertTrue(api(admin,'admin/settings',{})['enabled'])
                 self.assertFalse(api(ordinary,'state')['me']['owner'])

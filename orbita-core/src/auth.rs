@@ -9,7 +9,6 @@ use std::{path::PathBuf, time::{Duration,SystemTime,UNIX_EPOCH}};
 use uuid::Uuid;
 
 type ResultAuth = Result<(StatusCode, Value, Option<String>), (StatusCode, &'static str)>;
-const INTERNAL: (StatusCode,&str) = (StatusCode::INTERNAL_SERVER_ERROR,"Ошибка базы данных");
 fn hash(s:&str)->String { format!("{:x}",Sha256::digest(s.as_bytes())) }
 pub(crate) fn random()->String { let mut bytes=[0u8;32]; OsRng.fill_bytes(&mut bytes); bytes.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("") }
 pub(crate) fn password(p:&str,salt:&str)->String { let mut out=[0u8;32]; pbkdf2::pbkdf2_hmac::<Sha512>(p.as_bytes(),salt.as_bytes(),100000,&mut out); format!("{}:{}",salt,out.iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("")) }
@@ -23,18 +22,18 @@ fn run(path:PathBuf,action:String,b:Value,headers:HeaderMap)->ResultAuth {
     let expected=std::env::var("ORBITA_TEST_ORIGIN").map_err(|_|(StatusCode::SERVICE_UNAVAILABLE,"Тестовая запись не включена"))?;
     if headers.get("origin").and_then(|v|v.to_str().ok())!=Some(expected.as_str()) { return Err((StatusCode::FORBIDDEN,"Недопустимый источник запроса")); }
     if std::env::var("ORBITA_ALLOW_TEST_WRITES").as_deref()!=Ok("YES") {return Err((StatusCode::SERVICE_UNAVAILABLE,"Тестовая запись не включена"));}
-    let mut db=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|_|INTERNAL)?;
-    db.busy_timeout(Duration::from_secs(2)).map_err(|_|INTERNAL)?;
-    db.execute_batch("PRAGMA foreign_keys=ON").map_err(|_|INTERNAL)?;
+    let mut db=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(crate::storage::failure)?;
+    db.busy_timeout(Duration::from_secs(5)).map_err(crate::storage::failure)?;
+    db.execute_batch("PRAGMA foreign_keys=ON").map_err(crate::storage::failure)?;
     let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
     if action=="logout" {
         let t=headers.get("cookie").and_then(|v|v.to_str().ok()).unwrap_or_default().split(';').map(str::trim).find_map(|s|s.strip_prefix("orbita_session=")).unwrap_or_default();
-        let tx=db.transaction().map_err(|_|INTERNAL)?;
-        let uid:Option<String>=tx.query_row("SELECT u.id FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.expires>? AND u.banned=0",params![hash(t),now],|r|r.get(0)).optional().map_err(|_|INTERNAL)?;
+        let tx=db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(crate::storage::failure)?;
+        let uid:Option<String>=tx.query_row("SELECT u.id FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.expires>? AND u.banned=0",params![hash(t),now],|r|r.get(0)).optional().map_err(crate::storage::failure)?;
         let uid=uid.ok_or(denied)?;
-        tx.execute("DELETE FROM sessions WHERE hash=?",[hash(t)]).map_err(|_|INTERNAL)?;
-        tx.execute("DELETE FROM calls WHERE user=?",[uid]).map_err(|_|INTERNAL)?;
-        tx.commit().map_err(|_|INTERNAL)?;
+        tx.execute("DELETE FROM sessions WHERE hash=?",[hash(t)]).map_err(crate::storage::failure)?;
+        tx.execute("DELETE FROM calls WHERE user=?",[uid]).map_err(crate::storage::failure)?;
+        tx.commit().map_err(crate::storage::failure)?;
         return Ok((StatusCode::OK,json!({"ok":true}),Some(cookie("",0))));
     }
     if !matches!(action.as_str(),"login"|"register"|"recover") {return Err((StatusCode::NOT_FOUND,"Метод не поддерживается"));}
@@ -43,14 +42,16 @@ fn run(path:PathBuf,action:String,b:Value,headers:HeaderMap)->ResultAuth {
     let p=b["password"].as_str().ok_or(bad)?; let len=p.encode_utf16().count();
     if !(1..=128).contains(&len) {return Err(bad);}
     // Global test limiter intentionally does not trust spoofable forwarding headers.
-    if !rate(&db,"rust-test-global",40,now).map_err(|_|INTERNAL)? || !rate(&db,&format!("auth:{login}"),12,now).map_err(|_|INTERNAL)? {return Err((StatusCode::TOO_MANY_REQUESTS,"Слишком много попыток. Попробуйте позже."));}
-    let tx=db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|_|INTERNAL)?;
-    let u:Option<(String,Option<String>,Option<String>,i64,i64)>=tx.query_row("SELECT id,password,recovery,admin,banned FROM users WHERE login=?",[&login],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).optional().map_err(|_|INTERNAL)?;
+    if !rate(&db,"rust-test-global",40,now).map_err(crate::storage::failure)? || !rate(&db,&format!("auth:{login}"),12,now).map_err(crate::storage::failure)? {return Err((StatusCode::TOO_MANY_REQUESTS,"Слишком много попыток. Попробуйте позже."));}
+    let tx=db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(crate::storage::failure)?;
+    let u:Option<(String,Option<String>,Option<String>,i64,i64)>=tx.query_row("SELECT id,password,recovery,admin,banned FROM users WHERE login=?",[&login],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).optional().map_err(crate::storage::failure)?;
     let (uid,status,body)=if action=="register" {
+        crate::storage::terms(&b)?;
         if len<5 {return Err(bad);} if login=="graph"||u.is_some(){return Err((StatusCode::CONFLICT,"Этот логин уже занят или зарезервирован"));}
         let name=b["name"].as_str().filter(|s|!s.is_empty()).unwrap_or(&login).trim(); if !(1..=32).contains(&name.encode_utf16().count()){return Err(bad);}
         let uid=Uuid::new_v4().to_string(); let recovery=random()[..32].to_owned();
-        tx.execute("INSERT INTO users(id,login,name,password,recovery,created,seen) VALUES(?,?,?,?,?,?,?)",params![uid,login,name,password(p,&random()),hash(&recovery),now,now]).map_err(|_|INTERNAL)?;
+        tx.execute("INSERT INTO users(id,login,name,password,recovery,created,seen) VALUES(?,?,?,?,?,?,?)",params![uid,login,name,password(p,&random()),hash(&recovery),now,now]).map_err(crate::storage::failure)?;
+        crate::storage::consent(&tx,&uid,now).map_err(crate::storage::failure)?;
         (uid,StatusCode::CREATED,json!({"recovery":recovery}))
     } else {
         if u.as_ref().is_some_and(|x|x.4!=0){return Err((StatusCode::FORBIDDEN,"Аккаунт заблокирован администратором"));}
@@ -59,8 +60,8 @@ fn run(path:PathBuf,action:String,b:Value,headers:HeaderMap)->ResultAuth {
             let (uid,_,old,_,_)=u.ok_or(denied)?; let raw=b["recovery"].as_str().unwrap_or_default().chars().filter(|c|!c.is_whitespace()).collect::<String>(); let rh=hash(&raw);
             if !old.as_ref().is_some_and(|s|equal(s,&rh)){return Err(denied);}
             let recovery=random()[..32].to_owned();
-            tx.execute("UPDATE users SET password=?,recovery=? WHERE id=? AND recovery=?",params![password(p,&random()),hash(&recovery),uid,rh]).map_err(|_|INTERNAL)?;
-            tx.execute("DELETE FROM sessions WHERE user=?",[&uid]).map_err(|_|INTERNAL)?;
+            tx.execute("UPDATE users SET password=?,recovery=? WHERE id=? AND recovery=?",params![password(p,&random()),hash(&recovery),uid,rh]).map_err(crate::storage::failure)?;
+            tx.execute("DELETE FROM sessions WHERE user=?",[&uid]).map_err(crate::storage::failure)?;
             (uid,StatusCode::OK,json!({"recovery":recovery}))
         } else {
             let stored=u.as_ref().and_then(|x|x.1.as_deref()); let salt=stored.and_then(|s|s.split_once(':').map(|x|x.0)).unwrap_or("dummy-constant-salt");
@@ -68,7 +69,7 @@ fn run(path:PathBuf,action:String,b:Value,headers:HeaderMap)->ResultAuth {
             (u.ok_or(denied)?.0,StatusCode::OK,json!({"ok":true}))
         }
     };
-    let c=session(&tx,&uid,now).map_err(|_|INTERNAL)?; tx.commit().map_err(|_|INTERNAL)?; Ok((status,body,Some(c)))
+    let c=session(&tx,&uid,now).map_err(crate::storage::failure)?; tx.commit().map_err(crate::storage::failure)?; Ok((status,body,Some(c)))
 }
 pub async fn config()->Response {reply(StatusCode::OK,json!({"google":crate::google::status()=="Настроен"}))}
 pub async fn handle(State(path):State<PathBuf>,Path(action):Path<String>,headers:HeaderMap,body:Result<Json<Value>,axum::extract::rejection::JsonRejection>)->Response {

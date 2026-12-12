@@ -15,7 +15,7 @@ fn android_origin(db:&Connection)->rusqlite::Result<Option<String>> {
 }
 fn open_readonly(path: &Path) -> rusqlite::Result<Connection> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    db.busy_timeout(Duration::from_secs(2))?;
+    db.busy_timeout(Duration::from_secs(5))?;
     if std::env::var("ORBITA_ALLOW_TEST_WRITES").as_deref()==Ok("YES"){return Ok(db)}
     // Old read-only preview snapshots cannot receive migrations. Provide empty
     // activity relations on this connection until the writable server upgrades it.

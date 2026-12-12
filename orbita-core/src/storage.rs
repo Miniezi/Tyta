@@ -60,3 +60,28 @@ mod tests {
   assert_eq!(db.query_row("SELECT admin FROM users WHERE id='y'",[],|r|r.get::<_,i64>(0)).unwrap(),0);
  }
 }
+
+// Log only error codes and the calling line. SQL text may include account data.
+#[track_caller]
+pub fn failure(error:rusqlite::Error)->(axum::http::StatusCode,&'static str){
+ use axum::http::StatusCode as S;
+ use rusqlite::ErrorCode::*;
+ let code=error.sqlite_error().map(|e|e.extended_code).unwrap_or(-1);
+ let at=std::panic::Location::caller();
+ eprintln!("sqlite code={code} at {}:{}",at.file(),at.line());
+ match error.sqlite_error_code(){
+  Some(DatabaseBusy|DatabaseLocked)=>(S::SERVICE_UNAVAILABLE,"База занята. Повторите через несколько секунд"),
+  Some(ReadOnly|PermissionDenied|CannotOpen)=>(S::SERVICE_UNAVAILABLE,"Серверу недоступен файл базы. Проверьте права службы"),
+  Some(DiskFull)=>(S::INSUFFICIENT_STORAGE,"На сервере нет места для записи"),
+  Some(ConstraintViolation)=>(S::CONFLICT,"Конфликт данных. Обновите страницу и повторите"),
+  Some(DatabaseCorrupt|NotADatabase)=>(S::SERVICE_UNAVAILABLE,"Требуется проверка целостности базы"),
+  _=>(S::INTERNAL_SERVER_ERROR,"Ошибка хранилища. Код SQLite записан в журнал сервера")
+ }
+}
+pub fn terms(body:&serde_json::Value)->Result<(),(axum::http::StatusCode,&'static str)>{
+ if body["terms"]=="2026-12-12"{Ok(())}else{Err((axum::http::StatusCode::BAD_REQUEST,"Обновите страницу и примите пользовательское соглашение"))}
+}
+pub fn consent(tx:&Connection,id:&str,t:i64)->rusqlite::Result<()>{
+ tx.execute("INSERT INTO audit(actor,action,target,detail,created) VALUES(?1,'terms_accepted',?1,'2026-12-12',?2)",rusqlite::params![id,t])?;
+ Ok(())
+}

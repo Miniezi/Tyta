@@ -20,7 +20,7 @@ class NativeCalls(unittest.TestCase):
     for i in range(100):
      try:api(a,'push/config');break
      except OSError:time.sleep(.05)
-    for c,user in [(a,'caller'),(b,'receiver')]:api(c,'auth/register',dict(login=user,name=user,password='test-1234567'))
+    for c,user in [(a,'caller'),(b,'receiver')]:api(c,'auth/register',dict(terms='2026-12-12',login=user,name=user,password='test-1234567'))
     x,y=[api(c,'state')['me']['id'] for c in (a,b)]
     api(a,'friends/request',dict(target=y));api(b,'friends/respond',dict(target=x,accept=True))
     for group in range(2):

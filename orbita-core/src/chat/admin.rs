@@ -19,17 +19,20 @@ pub async fn get(State(path):State<PathBuf>,Path(action):Path<String>,h:HeaderMa
    "overview"=>{
     let counts=one(&tx,"SELECT (SELECT count(*) FROM users) users,(SELECT count(*) FROM rooms) rooms,(SELECT count(*) FROM spaces) spaces,(SELECT count(*) FROM messages) messages,(SELECT coalesce(sum(size),0) FROM files) bytes",[])?.ok_or(DB)?;
     let calls=visibility::monitor(&tx,id,now())?;
-    Ok(json!({"googleOAuth":crate::google::status(),"resources":crate::runtime::resource_snapshot(),"counts":counts,"calls":calls["calls"],"network":{"turnConfigured":crate::transport::ice(id,now()).1,"missing":["ORBITA_TURN_URLS","ORBITA_TURN_SECRET"]}}))
+    let devices=one(&tx,"SELECT count(*) total,count(CASE WHEN d.endpoint LIKE 'fcm:%' THEN 1 END) android,count(CASE WHEN d.lastAck>?1-86400000 THEN 1 END) recent FROM push_devices d JOIN sessions s ON s.hash=d.session AND s.user=d.user WHERE s.expires>?1",[now()])?.ok_or(DB)?;
+    Ok(json!({"devices":devices,"firebase":fcm::config().is_some(),"webPush":push::key().is_some(),"googleOAuth":crate::google::status(),"resources":crate::runtime::resource_snapshot(),"counts":counts,"calls":calls["calls"],"network":{"turnConfigured":crate::transport::ice(id,now()).1,"missing":["ORBITA_TURN_URLS","ORBITA_TURN_SECRET"]}}))
    },
    "list"=>{
     let term=q.get("q").map(String::as_str).unwrap_or("");if term.len()>256{return Err(BAD)}
     let offset=q.get("offset").and_then(|s|s.parse::<i64>().ok()).unwrap_or(0).clamp(0,1_000_000);
-    let stmt=match query(&q,"kind")?{
-     "users"=>"SELECT u.id,u.name,u.login,u.admin,u.banned,u.voiceBlocked,u.chatBlocked,EXISTS(SELECT 1 FROM service_config WHERE owner=u.id) owner FROM users u WHERE (instr(lower(u.name),lower(?1)) OR instr(u.login,lower(?1))) AND ?2 IS NOT NULL ORDER BY u.login LIMIT 100 OFFSET ?3",
+    let kind=query(&q,"kind")?;
+    let stmt=match kind{
+     "users"=>"SELECT u.id,u.name,u.login,u.admin,u.banned,u.voiceBlocked,u.chatBlocked,EXISTS(SELECT 1 FROM service_config WHERE owner=u.id) owner FROM users u WHERE (instr(lower(u.name),lower(?1)) OR instr(u.login,lower(?1))) AND ?2 IS NOT NULL AND (?4='' OR (?4='banned' AND u.banned=1) OR (?4='admins' AND u.admin=1) OR (?4='chat' AND u.chatBlocked=1) OR (?4='voice' AND u.voiceBlocked=1)) ORDER BY u.login LIMIT 100 OFFSET ?3",
      "spaces"=>"SELECT s.id,s.name,u.name ownerName,(SELECT count(*) FROM members WHERE space=s.id) memberCount FROM spaces s JOIN users u ON u.id=s.owner JOIN members m ON m.space=s.id AND m.user=?2 WHERE instr(lower(s.name),lower(?1)) ORDER BY s.name,s.id LIMIT 100 OFFSET ?3",
      "rooms"=>"SELECT r.id,r.name,r.kind,r.space,s.name spaceName,(SELECT count(*) FROM messages WHERE room=r.id) messageCount FROM rooms r LEFT JOIN spaces s ON s.id=r.space WHERE (EXISTS(SELECT 1 FROM members m WHERE m.space=r.space AND m.user=?2) OR EXISTS(SELECT 1 FROM room_members m WHERE m.room=r.id AND m.user=?2)) AND instr(lower(r.name||' '||coalesce(s.name,'')),lower(?1)) ORDER BY r.name,r.id LIMIT 100 OFFSET ?3",
      _=>return Err(BAD)};
-    Ok(json!({"items":sql(rows(&tx,stmt,params![term,id,offset]))?}))
+    let items=if kind=="users"{sql(rows(&tx,stmt,params![term,id,offset,q.get("filter").map(String::as_str).unwrap_or("")]))?}else{sql(rows(&tx,stmt,params![term,id,offset]))?};
+    Ok(json!({"items":items}))
    },_=>Err(GONE)
   }
  }).await
