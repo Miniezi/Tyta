@@ -14,7 +14,7 @@ try:
                 if json.load(r)['ready']:break
         except OSError:time.sleep(.1)
     else:raise SystemExit('Candidate unavailable')
-    with urllib.request.urlopen(base+'/health') as r:assert json.load(r)['version']=='0.9.0'
+    with urllib.request.urlopen(base+'/health') as r:assert json.load(r)['version']=='0.9.1'
     with urllib.request.urlopen(base+'/api/auth/config') as r:assert isinstance(json.load(r)['google'],bool)
     with urllib.request.urlopen(base+'/') as r:assert b'<html' in r.read(65536)
     print(next(l for l in Path(f'/proc/{proc.pid}/status').read_text().splitlines() if l.startswith('VmRSS:')))

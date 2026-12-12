@@ -21,7 +21,7 @@ vault_free=$(df -Pk /var/backups/orbita-core | awk 'END{print $4}')
 free=$(df -Pk "$root" | awk 'END{print $4}')
 [[ "$free" -gt $((size*3+262144)) ]] || { echo "Недостаточно места для резервной копии"; exit 1; }
 exec 8>/run/lock/orbita-update.lock;flock -n 8
-curl -fsS --max-time 5 http://127.0.0.1:8793/health|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"] in ("0.8.0","0.8.1","0.8.2")'
+curl -fsS --max-time 5 http://127.0.0.1:8793/health|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"] in ("0.8.0","0.8.1","0.8.2","0.9.0")'
 test ! -e "$guard";umask 077
 backup=$(mktemp -d /var/backups/orbita-core/upgrade-XXXXXXXX);echo "Резервная копия: $backup"
 cp -a "$root/orbita-core" "$backup/binary";cp -a "$root/web/dist" "$backup/dist";cp "$src/deploy/rollback.sh" "$backup/rollback.sh"
@@ -35,7 +35,20 @@ if [[ -d "$root/web/dist/assets" && -d "$staged/dist/assets" ]]; then
  chmod -R a+rX "$staged/dist/assets"
 fi
 python3 "$src/deploy/assetlinks.py" stage "$staged/dist"
-python3 "$src/deploy/backup-db.py" "$db" "$backup/rehearsal.sqlite"
+# Keep ownership of any WAL sidecars with the service, including after stop.
+install -m 0644 "$src/deploy/backup-db.py" "$staged/backup-db.py"
+install -m 0644 "$src/deploy/check-db.py" "$staged/check-db.py"
+runuser -u orbita-core -- python3 "$staged/check-db.py" "$db"
+snapshot(){
+ local dir
+ dir=$(mktemp -d "$staged/snapshot-XXXXXXXX")
+ chown orbita-core:orbita-core "$dir"
+ runuser -u orbita-core -- python3 "$staged/backup-db.py" "$db" "$dir/db"
+ install -m 0600 "$dir/db" "$1"
+ rm "$dir/db"
+ rmdir "$dir"
+}
+snapshot "$backup/rehearsal.sqlite"
 check=$(mktemp -d "$staged/check-XXXXXXXX");chown orbita-core:orbita-core "$check"
 install -o orbita-core -g orbita-core -m 0600 "$backup/rehearsal.sqlite" "$check/orbita.sqlite"
 runuser -u orbita-core -- env ORBITA_DB="$check/orbita.sqlite" "$staged/core" migrate
@@ -49,7 +62,7 @@ recover(){ rc=$?;trap - ERR INT TERM;set +e
 }
 trap recover ERR INT TERM
 systemctl stop "$unit";touch "$guard";chmod 0644 "$guard"
-python3 "$src/deploy/backup-db.py" "$db" "$backup/database.sqlite"
+snapshot "$backup/database.sqlite"
 rsync -a --delete "$root/data/files/" "$backup/files/"
 touch "$backup/complete";phase=switched
 mv "$root/web/dist" "$staged/previous-dist";mv "$staged/dist" "$root/web/dist"
@@ -59,9 +72,10 @@ systemctl start "$unit"
 for i in {1..30};do curl -fsS --max-time 2 http://127.0.0.1:8793/ready >/dev/null && break;sleep 1;done
 for base in http://127.0.0.1:8793 https://orbita-chat.duckdns.org;do
  curl_args=(--resolve orbita-chat.duckdns.org:443:127.0.0.1)
- curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.9.0"'
+ curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.9.1"'
  curl "${curl_args[@]}" -fsS --max-time 8 "$base/ready"|python3 -c 'import json,sys;assert json.load(sys.stdin)["ready"] is True'
 done
 python3 "$src/deploy/assetlinks.py" check
+curl "${curl_args[@]}" -fsS --max-time 8 "$base/version.json" | python3 -c 'import json,sys;assert json.load(sys.stdin)["build"]==json.load(open(sys.argv[1]))["build"]' "$src/web/dist/version.json"
 rm "$guard";trap - ERR INT TERM
 echo "Готово. Копия: $backup"
