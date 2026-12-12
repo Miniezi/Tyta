@@ -92,7 +92,7 @@ public final class EmbeddedActivity extends ComponentActivity {
   s.setAllowContentAccess(false);
   s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   s.setSafeBrowsingEnabled(true);
-  s.setUserAgentString(s.getUserAgentString()+" OrbitaEmbedded/2.1");
+  s.setUserAgentString(s.getUserAgentString()+" OrbitaEmbedded/2.1 OrbitaAndroid/2.2");
   CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
   try(InputStream asset=getAssets().open("shell.js");
       java.util.Scanner reader=new java.util.Scanner(asset,StandardCharsets.UTF_8.name())){

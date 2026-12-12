@@ -95,13 +95,20 @@ public final class PushService extends FirebaseMessagingService {
   Notification.Builder n=new Notification.Builder(c,channel).setSmallIcon(R.drawable.ic_notification)
    .setContentTitle(item.optString("title")).setContentText(item.optString("body"))
    .setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(true).setContentIntent(content).setAutoCancel(true);
+  if(!ring){
+   n.setStyle(new Notification.BigTextStyle().bigText(item.optString("body")));
+   n.setPublicVersion(new Notification.Builder(c,channel).setSmallIcon(R.drawable.ic_notification)
+     .setContentTitle("Орбита").setContentText("Новое уведомление").build());
+  }
   if(ring){
+   PendingIntent answer=PendingIntent.getActivity(c,(int)id,incomingIntent(c,item)
+     .setAction("site.orbita.client.ANSWER").putExtra("answer",true),flags);
    PendingIntent reject=PendingIntent.getBroadcast(c,(int)id,new Intent(c,DeclineReceiver.class).putExtra("invite",id),flags);
    n.setCategory(Notification.CATEGORY_CALL).setTimeoutAfter(Math.max(1000,item.optLong("created")+30000-System.currentTimeMillis()));
    if(Build.VERSION.SDK_INT>=31){
     Person caller=new Person.Builder().setName("Орбита").setImportant(true).build();
-    n.setStyle(Notification.CallStyle.forIncomingCall(caller,reject,content));
-   }else n.addAction(new Notification.Action.Builder(null,"Ответить",content).build())
+    n.setStyle(Notification.CallStyle.forIncomingCall(caller,reject,answer));
+   }else n.addAction(new Notification.Action.Builder(null,"Ответить",answer).build())
     .addAction(new Notification.Action.Builder(null,"Отклонить",reject).build());
   }
   try{nm.notify("orbita-event",(int)id,n.build());}catch(SecurityException ignored){}

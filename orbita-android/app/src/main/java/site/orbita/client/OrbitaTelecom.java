@@ -30,7 +30,8 @@ public final class OrbitaTelecom extends ConnectionService {
    if(ringing!=null||VoiceService.active!=null)return Connection.createFailedConnection(new DisconnectCause(DisconnectCause.BUSY));
    Connection c=new Connection(){
     @Override public void onShowIncomingCallUi(){PushService.notifyItem(OrbitaTelecom.this,item);}
-    @Override public void onAnswer(){startActivity(PushService.incomingIntent(OrbitaTelecom.this,item));}
+    @Override public void onAnswer(){try{startActivity(PushService.incomingIntent(OrbitaTelecom.this,item).putExtra("answer",true));}
+     catch(RuntimeException e){PushService.notifyItem(OrbitaTelecom.this,item);}}
     @Override public void onReject(){PushService.decline(OrbitaTelecom.this,item.optLong("id"));}
     @Override public void onDisconnect(){if(VoiceService.active!=null)VoiceService.active.action("end");end();}
     @Override public void onAbort(){end();}

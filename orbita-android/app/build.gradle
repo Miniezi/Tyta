@@ -7,7 +7,7 @@ android {
   minSdk 26
   targetSdk 36
   versionCode (1000 + (System.getenv('ORBITA_VERSION_CODE') ?: '0').toInteger())
-  versionName '2.1-preview'
+  versionName '2.2-preview'
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

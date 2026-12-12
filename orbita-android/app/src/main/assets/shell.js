@@ -16,9 +16,9 @@
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.orbitaMode = 'true';
-  button.innerHTML = '<strong>Режим запуска</strong><small>В приложении или через браузер</small>';
+  button.innerHTML = '<strong>Настройки Android</strong><small>Уведомления, звонки и запуск</small>';
   button.onclick = () => location.assign('orbita-settings://launch');
-  list.append(button);
+  list.prepend(button);
  }
  new MutationObserver(update).observe(document.body,{childList:true,subtree:true});
  update();

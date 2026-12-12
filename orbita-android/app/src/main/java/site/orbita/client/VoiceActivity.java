@@ -23,7 +23,25 @@ public final class VoiceActivity extends Activity {
   ScrollView scroll=new ScrollView(this);
   scroll.setBackgroundColor(Color.rgb(19,25,31));
   layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
-  layout.setPadding(42,160,42,110);scroll.addView(layout);setContentView(scroll);
+  int gap=Math.round(22*getResources().getDisplayMetrics().density);
+  scroll.setOnApplyWindowInsetsListener((v,i)->{
+   v.setPadding(gap+i.getSystemWindowInsetLeft(),gap+i.getSystemWindowInsetTop(),
+    gap+i.getSystemWindowInsetRight(),gap+i.getSystemWindowInsetBottom());return i;
+  });scroll.addView(layout);setContentView(scroll);
+ }
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);
+  if(VoiceService.active!=null)return;
+  setIntent(intent);room=intent.getStringExtra("room");invite=intent.getLongExtra("invite",0);
+  show();
+ }
+ @Override protected void onResume(){
+  super.onResume();
+  Intent i=getIntent();
+  if(invite>0&&room!=null&&i.getBooleanExtra("answer",false)&&VoiceService.active==null){
+   i.removeExtra("answer");
+   join();
+  }
  }
  @Override protected void onStart(){super.onStart();VoiceService.refresh=render;show();}
  @Override protected void onStop(){if(VoiceService.refresh==render)VoiceService.refresh=null;super.onStop();}
@@ -32,7 +50,11 @@ public final class VoiceActivity extends Activity {
   v.setPadding(0,20,0,30);layout.addView(v);
  }
  private void button(String text,Runnable run){
-  Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setOnClickListener(v->run.run());layout.addView(b);
+  Button b=new Button(this);b.setAllCaps(false);b.setTextSize(16);
+  b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+    text.equals("Ответить")||text.equals("Подключиться")?0xff16755e:
+    text.equals("Завершить")||text.equals("Отклонить")?0xffa43349:0xff293744));
+  b.setTextColor(Color.WHITE);b.setText(text);b.setOnClickListener(v->run.run());layout.addView(b);
  }
  private void show(){
   layout.removeAllViews();
