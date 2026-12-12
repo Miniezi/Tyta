@@ -8,6 +8,7 @@ import android.widget.Toast;
 import androidx.browser.customtabs.*;
 import androidx.browser.trusted.*;
 import com.google.androidbrowserhelper.trusted.SharedPreferencesTokenStore;
+import com.google.androidbrowserhelper.trusted.TwaProviderPicker;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.net.URL;
@@ -93,7 +94,19 @@ public final class OrbitaActivity extends Activity {
    });
   },"orbita-origin").start();
  }
- private void launch(){String browser=CustomTabsClient.getPackageName(this,null);if(browser==null){fail();return;}bound=CustomTabsClient.bindCustomTabsService(this,browser,connection);if(!bound)fail();}
+ private void launch(){
+  // A Custom Tabs provider alone cannot guarantee a verified full-screen TWA.
+  TwaProviderPicker.Action choice=TwaProviderPicker.pickProvider(getPackageManager());
+  String browser=choice.provider;
+  if(browser==null){fail();return;}
+  if(choice.launchMode!=TwaProviderPicker.LaunchMode.TRUSTED_WEB_ACTIVITY){
+   Toast.makeText(this,"Для режима без адресной строки установите или обновите Chrome.",Toast.LENGTH_LONG).show();
+   browser=CustomTabsClient.getPackageName(this,null);
+   if(browser==null){fail();return;}
+  }
+  bound=CustomTabsClient.bindCustomTabsService(this,browser,connection);
+  if(!bound)fail();
+ }
  private void fail(){Toast.makeText(this,"Не удалось открыть Орбиту. Установите актуальный Chrome.",Toast.LENGTH_LONG).show();finish();}
  @Override protected void onStop(){super.onStop();if(launched)away=true;}
  @Override protected void onResume(){super.onResume();if(away)finish();}
