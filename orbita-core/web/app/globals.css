@@ -67,3 +67,42 @@ body{overflow-x:clip}
 }
 .native-voice{color:var(--primary);font-size:13px;font-weight:700;background:#a6f06c12}
 @media(max-width:375px){.topbar div.topbar-actions{gap:0;justify-content:space-between}.topbar-actions .icon-btn{min-width:40px}}
+
+/* Orbita 2.2 */
+.app-shell .workspace,.auth-page,.app-shell .main-content,.composer-wrap{background:#121920}
+.app-shell .topbar,.self-panel,.space-rail{background:#19222c;border-color:#ffffff0d}
+.app-shell .topbar{box-shadow:0 1px 0 #ffffff08;z-index:2}
+.app-shell .messages{background:radial-gradient(ellipse at 100% 0,#22354855,transparent 65%),#121920}
+.messages .message-bubble{background:#202d39;border:0;border-radius:6px 19px 19px 19px;padding:12px;box-shadow:0 2px 3px #0001}
+.messages .message-own{background:#224137;border-radius:19px 6px 19px 19px}
+.messages .message-bubble .message-body header strong{color:#9ed7ff}
+.messages .message-own .message-body header strong{color:#b4ed9a}
+.messages .message-body p{line-height:1.45}
+.composer-wrap .composer{background:#212e3a;border-radius:26px;border-color:#ffffff0e}
+.composer-wrap .composer:focus-within{border-color:#a6f06c66}
+.composer .send-btn,.topbar-actions .native-voice{border-radius:50%;background:#a6f06c;color:#14251e}
+.room-button,.nav-link,.friend-row,.start-cards>button,.voice-person,.auth-form input{border-radius:14px}
+.room-button.active,.nav-link.active{background:#a6f06c19;color:#c4f6a0}
+.friends-intro,.voice-stage,.auth-aside{background:radial-gradient(ellipse at 85% 0,#21413970,transparent 70%),#151f29}
+.auth-form,.friends-page,.app-dialog{font-variant-numeric:tabular-nums}
+.auth-form button[type=submit]{border-radius:16px;min-height:48px}
+.app-dialog{background:#151e27!important;border-radius:24px!important}
+.account-summary{display:flex;align-items:center;gap:14px;padding:16px;border-radius:18px;background:linear-gradient(115deg,#244338,#20303d)}
+.account-summary>div{min-width:0;overflow-wrap:anywhere}
+.account-summary strong,.account-summary small{display:block}
+.account-summary small{color:#b2c7cb}
+.app-dialog .settings-navigation{gap:4px;margin:12px 0}
+.app-dialog .settings-navigation button{border:0;border-radius:8px;background:#202c38;padding:13px 48px 13px 16px}
+.settings-navigation button:first-child{border-top-left-radius:18px;border-top-right-radius:18px}
+.settings-navigation button:last-child{border-bottom-left-radius:18px;border-bottom-right-radius:18px}
+.app-dialog .settings-navigation svg{color:#a6f06c;top:50%;transform:translateY(-50%);width:20px}
+.app-dialog .settings-navigation button:hover,.app-dialog .settings-navigation button:focus-visible{background:#293c46}
+.app-dialog .setting-switch,.app-dialog summary{min-height:48px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.app-dialog summary{cursor:pointer;color:#c2d6e5}
+.app-dialog summary:after{content:'＋'}
+.app-dialog details[open]>summary:after{content:'−'}
+@media(max-width:600px){
+ .messages .message-bubble{padding:10px 9px;margin-block:6px}
+ .app-dialog:has(.settings-navigation,.settings-back){width:100%!important;max-width:none!important;max-height:100dvh!important;height:100dvh;border:0!important;border-radius:0!important;padding: max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))!important;align-content:start}
+ .topbar .topbar-actions .icon-btn{height:44px;width:44px}
+}

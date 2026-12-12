@@ -15,9 +15,10 @@ export default function PushSettings({onEnabled}:{onEnabled:()=>void}){
   for(let i=0;i<15;i++){await new Promise(resolve=>setTimeout(resolve,2000));if(!alive.current)return;const status=await deliveryStatus();if(!alive.current)return;if(!status.active){setEnabled(false);throw new Error('Подписка отключена. Подключите устройство заново.')}if(status.lastTestAck===sent.test){setResult('Получено устройством. Уведомление передано системе для отображения.');return}}
   setResult('За 30 секунд подтверждение не пришло. Доставка может задержаться: проверьте уведомления браузера в настройках ОС и ограничения фоновой работы.');
  }catch(e:any){if(alive.current){setResult('');setDeliveryError(e.message)}}finally{if(alive.current)setLoading(false)}}
- if(navigator.userAgent.includes('OrbitaEmbedded/2')&&!supported)return <div className="microphone-test">
-  <h4>Уведомления во встроенном режиме</h4>
-  <p className="settings-note">В версии 2.1 откройте «Режим запуска» → «Подключить Android Push». Для Web Push выберите режим браузера и подключите устройство там. Используйте один способ на телефоне.</p>
+ if(navigator.userAgent.includes('OrbitaEmbedded/2'))return <div className="microphone-test">
+  <h4>На этом телефоне</h4>
+  <p className="settings-note">Подключите Android Push для сообщений и входящих звонков в фоне.</p>
+  <Button type="button" onClick={()=>location.assign('orbita-settings://launch')}>Настройки Android</Button>
  </div>;
  return <div className="microphone-test"><h4>Push на этом устройстве</h4><p className="settings-note muted">{enabled?'Устройство подключено: сообщения, упоминания и заявки в друзья доступны через Web Push.':'Включите отдельно на каждом телефоне или компьютере.'}</p>
  {deviceInfo&&<div className="settings-note"><strong>Устройств аккаунта: {deviceInfo.devices.length} / 10</strong><p>Подключите телефон и компьютер отдельно — оба будут получать уведомления. Отключение здесь затрагивает только это устройство.</p>{!deviceInfo.accountEnabled&&<p role="alert">Уведомления аккаунта выключены. Включите общий переключатель ниже.</p>}{deviceInfo.dnd&&<p role="alert">Включён режим «Не беспокоить»: обычные уведомления не отправляются.</p>}{deviceInfo.devices.map((d:any,i:number)=><p key={d.id}>{d.current?'Это устройство':'Устройство '+(i+1)} · {d.lastAck?'Последнее подтверждение: '+new Date(d.lastAck).toLocaleString():'Подтверждений доставки пока нет'}</p>)}</div>}

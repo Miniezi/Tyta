@@ -9,7 +9,7 @@ export async function enablePush(){
  if(!pushSupported())throw new Error('Push недоступен в этом браузере. На Android откройте сайт в Chrome; на iPhone добавьте сайт на экран «Домой» и откройте оттуда. В тестовом APK используйте сайт в браузере.');
  // Permission request must start directly inside the click gesture (especially Safari).
  const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Разрешите уведомления для сайта в настройках браузера.');
- const c=await api('push/config');if(!c.enabled)throw new Error('Сервер push пока не настроен');
+ const c=await api('push/config');if(!c.enabled)throw new Error('Web Push для браузера отключён. В приложении откройте «Настройки Android».');
  active=false;await navigator.serviceWorker.register('/notification-worker.js',{updateViaCache:'none'});const reg=await workerReady();
  const bytes=Uint8Array.from(atob(c.publicKey.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0));let sub=await reg.pushManager.getSubscription();
  if(sub?.options.applicationServerKey){const old=new Uint8Array(sub.options.applicationServerKey);if(old.length!==bytes.length||old.some((b,i)=>b!==bytes[i])){await api('push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe();sub=null}}
