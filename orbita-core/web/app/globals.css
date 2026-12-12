@@ -106,3 +106,34 @@ body{overflow-x:clip}
  .app-dialog:has(.settings-navigation,.settings-back){width:100%!important;max-width:none!important;max-height:100dvh!important;height:100dvh;border:0!important;border-radius:0!important;padding: max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))!important;align-content:start}
  .topbar .topbar-actions .icon-btn{height:44px;width:44px}
 }
+
+.orbita-terms{font-size:13px;line-height:1.55;color:#bbc8d5;margin-block:12px}
+.orbita-terms summary,.service-status summary{color:#b4ed9a;cursor:pointer;font-weight:600}
+.orbita-terms details[open]{background:#121920;border-radius:14px;padding:14px}
+.orbita-terms p,.orbita-terms h4,.orbita-terms label{margin-top:12px}
+.orbita-terms h4{color:#fff}
+.orbita-terms label{display:flex;align-items:flex-start;gap:12px;cursor:pointer}
+.orbita-terms label input[type=checkbox]{appearance:auto;accent-color:#a6f06c;width:20px;height:20px;min-height:20px;flex-shrink:0;margin:1px 0;padding:0}
+.admin-page,.admin-page .admin-header{background:#121920}
+.service-status,.admin-toolbar select{border:1px solid #ffffff12;background:#202d39;border-radius:14px;padding:14px;color:#dce7f1}
+.service-status div{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:12px;font-size:14px}
+.admin-page .admin-toolbar{flex-wrap:wrap}
+@media(min-width:901px){
+ .auth-page{background:#101820;grid-template-columns:1fr minmax(490px,46vw)}
+ .auth-aside{position:relative;overflow:hidden;background:radial-gradient(ellipse at 30% 42%,#204538,#142431 65%,#101820);border:none}
+ .auth-aside:before,.auth-aside:after{content:'';position:absolute;pointer-events:none;inset:12% -40%;border-radius:50%;border:1px solid #b5ffc42b;transform:rotate(-35deg)}
+ .auth-aside:after{transform:rotate(-48deg);inset:20% -25%}
+ .auth-form-wrap .auth-form{max-width:440px;padding:30px;background:#19232e;border:1px solid #ffffff10;border-radius:26px}
+ .app-shell .sidebar-layout,.app-shell .members-panel{background:#19232e}
+ .app-shell .space-rail{background:#0e161f}
+ .app-shell .workspace .topbar{padding-inline:26px;min-height:68px}
+ .workspace .messages{padding-inline:clamp(22px,4vw,82px)}
+ .workspace .message-bubble{max-width:min(76%,720px);padding:13px 16px}
+ .workspace .composer-wrap{padding:10px clamp(22px,4vw,82px) 18px}
+ .workspace .composer{box-shadow:0 10px 24px #0002}
+ .app-shell .room-button,.app-shell .nav-link{min-height:46px}
+ .app-dialog:has(.settings-navigation){max-width:560px!important}
+ .app-dialog .settings-navigation{grid-template-columns:1fr 1fr;gap:8px}
+ .app-dialog .settings-navigation button{border-radius:16px;min-height:86px}
+ .app-dialog .settings-navigation button:last-child:nth-child(odd){grid-column:1/-1}
+}
