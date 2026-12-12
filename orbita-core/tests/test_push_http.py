@@ -60,6 +60,10 @@ class PushHTTP(unittest.TestCase):
                             return response.read().decode()
                     self.assertIn(json.loads(read('/version.json'))['build'],read('/'))
                     self.assertIn('/api/push/inbox',read('/notification-worker.js'))
+                    from deploy import assetlinks
+                    with c.open(base+'/'+assetlinks.REL) as r:
+                        self.assertEqual(r.geturl(),base+'/'+assetlinks.REL)
+                        assetlinks.verify(str(r.status),r.headers.get('Content-Type'),r.read())
             finally:
                 Path(work+'/stop').touch()
                 proc.wait(timeout=10)

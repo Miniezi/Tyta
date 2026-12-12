@@ -9,3 +9,4 @@ fetch '' | grep -F "content=\"$build\"" >/dev/null
 fetch notification-worker.js | grep -F '/api/push/inbox' >/dev/null
 fetch api/push/config | python3 -c 'import json,sys;p=json.load(sys.stdin);assert p["enabled"] and len(p["publicKey"])==87,"Нет VAPID"'
 echo "Core 0.8.2, веб-сборка $build и VAPID доступны. Проверьте доставку на телефоне."
+python3 "$(dirname "$0")/assetlinks.py" check

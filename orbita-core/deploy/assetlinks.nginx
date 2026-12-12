@@ -1,0 +1,10 @@
+# Inside the HTTPS server block for orbita-chat.duckdns.org only.
+location = /.well-known/assetlinks.json {
+    root /opt/orbita-core/web/dist;
+    auth_basic off;
+    types { application/json json; }
+    default_type application/json;
+    try_files $uri =404;
+    add_header Cache-Control "no-cache" always;
+    add_header X-Content-Type-Options nosniff always;
+}

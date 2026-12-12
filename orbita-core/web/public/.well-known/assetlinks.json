@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.use_as_origin"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "site.orbita.client",
+      "sha256_cert_fingerprints": [
+        "88:2A:2C:01:DF:E0:82:8F:38:D9:B9:41:53:99:5E:76:B2:FB:E5:C2:7D:F5:F5:08:C4:20:06:4C:80:8A:06:2C"
+      ]
+    }
+  }
+]

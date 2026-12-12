@@ -34,6 +34,7 @@ if [[ -d "$root/web/dist/assets" && -d "$staged/dist/assets" ]]; then
  rsync -a --ignore-existing "$root/web/dist/assets/" "$staged/dist/assets/"
  chmod -R a+rX "$staged/dist/assets"
 fi
+python3 "$src/deploy/assetlinks.py" stage "$staged/dist"
 python3 "$src/deploy/backup-db.py" "$db" "$backup/rehearsal.sqlite"
 check=$(mktemp -d "$staged/check-XXXXXXXX");chown orbita-core:orbita-core "$check"
 install -o orbita-core -g orbita-core -m 0600 "$backup/rehearsal.sqlite" "$check/orbita.sqlite"
@@ -61,5 +62,6 @@ for base in http://127.0.0.1:8793 https://orbita-chat.duckdns.org;do
  curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.8.2"'
  curl "${curl_args[@]}" -fsS --max-time 8 "$base/ready"|python3 -c 'import json,sys;assert json.load(sys.stdin)["ready"] is True'
 done
+python3 "$src/deploy/assetlinks.py" check
 rm "$guard";trap - ERR INT TERM
 echo "Готово. Копия: $backup"
