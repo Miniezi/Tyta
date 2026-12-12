@@ -20,3 +20,7 @@ client_secret*.json
 __pycache__/
 /web/.sites-runtime/
 /web/*.tsbuildinfo
+
+**/google-services.json
+**/account.json
+**/*firebase-adminsdk*.json

@@ -21,7 +21,7 @@ vault_free=$(df -Pk /var/backups/orbita-core | awk 'END{print $4}')
 free=$(df -Pk "$root" | awk 'END{print $4}')
 [[ "$free" -gt $((size*3+262144)) ]] || { echo "Недостаточно места для резервной копии"; exit 1; }
 exec 8>/run/lock/orbita-update.lock;flock -n 8
-curl -fsS --max-time 5 http://127.0.0.1:8793/health|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"] in ("0.8.0","0.8.1")'
+curl -fsS --max-time 5 http://127.0.0.1:8793/health|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"] in ("0.8.0","0.8.1","0.8.2")'
 test ! -e "$guard";umask 077
 backup=$(mktemp -d /var/backups/orbita-core/upgrade-XXXXXXXX);echo "Резервная копия: $backup"
 cp -a "$root/orbita-core" "$backup/binary";cp -a "$root/web/dist" "$backup/dist";cp "$src/deploy/rollback.sh" "$backup/rollback.sh"
@@ -59,7 +59,7 @@ systemctl start "$unit"
 for i in {1..30};do curl -fsS --max-time 2 http://127.0.0.1:8793/ready >/dev/null && break;sleep 1;done
 for base in http://127.0.0.1:8793 https://orbita-chat.duckdns.org;do
  curl_args=(--resolve orbita-chat.duckdns.org:443:127.0.0.1)
- curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.8.2"'
+ curl "${curl_args[@]}" -fsS --max-time 8 "$base/health"|python3 -c 'import json,sys;assert json.load(sys.stdin)["version"]=="0.9.0"'
  curl "${curl_args[@]}" -fsS --max-time 8 "$base/ready"|python3 -c 'import json,sys;assert json.load(sys.stdin)["ready"] is True'
 done
 python3 "$src/deploy/assetlinks.py" check
